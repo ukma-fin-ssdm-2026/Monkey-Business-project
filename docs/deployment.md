@@ -125,7 +125,7 @@ az provider register --namespace Microsoft.ManagedIdentity
 az identity create -g $RG -n mb-deploy -l northeurope
 az identity federated-credential create -g $RG --identity-name mb-deploy --name github-main \
   --issuer https://token.actions.githubusercontent.com \
-  --subject repo:ukma-fin-ssdm-2026/Monkey-Business-project:ref:refs/heads/main \
+  --subject 'repo:ukma-fin-ssdm-2026@317600202/Monkey-Business-project@1360509309:ref:refs/heads/main' \
   --audiences api://AzureADTokenExchange
 az role assignment create \
   --assignee-object-id $(az identity show -g $RG -n mb-deploy --query principalId -o tsv) \
@@ -135,6 +135,8 @@ az role assignment create \
 az identity show -g $RG -n mb-deploy --query "{AZURE_CLIENT_ID:clientId, AZURE_TENANT_ID:tenantId}" -o table
 az account show --query "{AZURE_SUBSCRIPTION_ID:id}" -o table
 ```
+
+Значення `--subject` має точно збігатися з тим, що надсилає GitHub: для цієї організації воно містить числові ідентифікатори організації й репозиторію (`@317600202`, `@1360509309`). Якщо воно не збігається, вхід завершується помилкою `AADSTS700213`, а в її тексті є очікуване значення.
 
 `b24988ac-…` — ідентифікатор вбудованої ролі Contributor. Останні дві команди виводять значення для секретів.
 
