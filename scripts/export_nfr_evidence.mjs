@@ -4,8 +4,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const input = path.resolve(process.argv[2] ?? path.join(root, "tmp/nfr-results/results.json"));
-const output = path.resolve(process.argv[3] ?? path.join(root, "docs/validation/evidence/nfr"));
+if (process.argv.length > 2) throw new Error("This script does not accept path arguments");
+const input = path.join(root, "tmp/nfr-results/results.json");
+const output = path.join(root, "docs/validation/evidence/nfr");
 const report = JSON.parse(fs.readFileSync(input, "utf8"));
 fs.mkdirSync(output, { recursive: true });
 const summary = [];
@@ -16,8 +17,10 @@ function walk(suite) {
         summary.push({ title: spec.title, status: result.status, durationMs: result.duration });
         for (const attachment of result.attachments ?? []) {
           if (!["performance.json", "first-card-time.json"].includes(attachment.name)) continue;
-          const data = attachment.body
-            ? Buffer.from(attachment.body, "base64") : fs.readFileSync(attachment.path);
+          // These measurements use inline bodies; never read paths supplied
+          // by a report attachment.
+          if (typeof attachment.body !== "string") throw new Error("Expected an inline measurement");
+          const data = Buffer.from(attachment.body, "base64");
           fs.writeFileSync(path.join(output, attachment.name), data);
         }
       }
