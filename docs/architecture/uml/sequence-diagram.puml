@@ -1,88 +1,93 @@
 @startuml sequence-diagram
-' Використання ШІ: Claude Code — генерація PlantUML за US-002, FR-012, FR-015,
-' data-model.md (board_mentors) та component-diagram.puml.
-' Верифікація: кроки звірено з критеріями прийняття US-002, рендер перевірено вручну.
-
-title Запрошення ментора до дошки (критичний кейс: US-002)
-
+' Використання ШІ: Codex — звірка з routers/mentors.py, auth.py та db.py.
+' Перевірка: усі шляхи, транзакції та гілки прийняття відповідають реалізації.
+title Запрошення ментора до дошки (US-002, FR-012, FR-015)
 skinparam defaultFontSize 12
 skinparam sequenceMessageAlign center
-skinparam sequence {
-  ParticipantBackgroundColor White
-  ActorBackgroundColor White
-  LifeLineBorderColor #444444
-}
+skinparam ParticipantBackgroundColor White
 autonumber
-
 actor "Кандидат" as cand
-participant "Frontend App\n(браузер кандидата)" as fe1
+participant "Frontend кандидата" as fe1
 participant "Backend API" as be
-database "Database" as db
-participant "Email Service" as email
+database "PostgreSQL" as db
+participant "Mailtrap Email API" as email
 actor "Ментор" as mentor
-participant "Frontend App\n(браузер ментора)" as fe2
+participant "Frontend ментора" as fe2
 
-== Запрошення (FR-012) ==
-cand -> fe1 : «Запросити ментора», вводить email
-activate fe1
-fe1 -> be : POST /boards/{id}/mentors {email}\n(JWT кандидата)
-activate be
-be -> be : перевірка: власник дошки,\nформат email
-alt email некоректний
-  be --> fe1 : 422 Unprocessable Entity
-  fe1 --> cand : помилка валідації
-else email коректний
-  be -> db : INSERT board_mentors\n(invited_email, invite_token, status='pending')
-  activate db
-  db --> be : ok
-  deactivate db
-  be ->> email : надіслати лист із посиланням\n/invite/{token}
-  be --> fe1 : 201 Created {status: 'pending'}
-  deactivate be
-  fe1 --> cand : ментор у списку зі статусом «Очікує»
-  deactivate fe1
+== Запрошення ==
+cand -> fe1 : вводить email ментора
+fe1 -> be : POST /v1/boards/{id}/mentors {email}\nBearer JWT кандидата
+be -> be : перевірити власника/адміна, email, роль,\nактивність і дубль запрошення
+alt невалідний email / немає доступу / конфлікт
+  be --> fe1 : 422 / 403 / 409
+else можна запросити
+  be -> db : BEGIN; знайти users за email
+  opt нового ментора ще немає
+    be -> db : INSERT users (role='mentor', password_hash='')
+  end
+  be -> db : INSERT board_mentors (board_id, mentor_id,\ninvite_token, status='pending', invited_at)\nабо поновити відкликане/прострочене запрошення
+  be -> email : синхронний HTTP POST\nлист: FRONTEND_URL/invitations/{token}
+  alt помилка доставки
+    email --> be : помилка / timeout
+    be -> db : ROLLBACK (також нового users)
+    be --> fe1 : 503 Service Unavailable
+  else доставку прийнято
+    email --> be : успіх
+    be -> db : COMMIT
+    be --> fe1 : 201 Created {status: 'pending', mentor_id, ...}
+    fe1 --> cand : «Очікує підтвердження»
+  end
+end
+note over be,db
+  Запрошення діє 7 днів від invited_at.
+  mentor_id встановлений уже під час запрошення;
+  колонки invited_email немає.
+end note
+
+== Перевірка і прийняття ==
+email -> mentor : лист із посиланням
+mentor -> fe2 : /invitations/{token}
+fe2 -> be : GET /v1/invitations/{token}
+be -> db : знайти pending-запрошення та активного ментора
+alt невідомий / використаний / відкликаний / минуло 7 днів
+  be --> fe2 : 404 Not Found
+else запрошення дійсне
+  be --> fe2 : 200 {board_id, requires_password, ...}
+  alt новий ментор (пароль ще не встановлений)
+    mentor -> fe2 : задає пароль
+    fe2 -> be : POST /v1/invitations/{token}/accept {password}
+  else наявний ментор
+    mentor -> fe2 : входить із поточним паролем
+    fe2 -> be : POST /v1/auth/login {email, password}
+    be --> fe2 : 200 {access_token, user, expires_in}
+    fe2 -> be : POST /v1/invitations/{token}/accept\nBearer JWT ментора
+  end
+  be -> db : BEGIN; SELECT запрошення та users FOR UPDATE
+  be -> be : повторно перевірити pending, 7 днів,\nроль, активність, належність JWT
+  alt недійсне / прострочене запрошення або чужий JWT
+    be -> db : ROLLBACK
+    be --> fe2 : 403 Forbidden
+  else немає потрібного пароля/JWT або наявний ментор без входу
+    be -> db : ROLLBACK
+    be --> fe2 : 401 Unauthorized
+  else прийняття дозволено
+    opt новий ментор
+      be -> db : UPDATE users SET password_hash = hash(password)
+      be -> be : видати JWT (24 години)
+    end
+    be -> db : UPDATE board_mentors\nSET status='accepted', accepted_at; COMMIT
+    be --> fe2 : 200 {board_id, status: 'accepted',\naccess_token, user, expires_in для нового ментора}
+    fe2 --> mentor : дошка: перегляд і коментарі
+  end
 end
 
-== Прийняття запрошення ==
-email ->> mentor : лист із посиланням-запрошенням
-mentor -> fe2 : відкриває посилання, входить у систему
-activate fe2
-fe2 -> be : POST /invitations/{token}/accept\n(JWT ментора)
-activate be
-be -> db : SELECT board_mentors\nWHERE invite_token = token
-activate db
-db --> be : запис або нічого
-deactivate db
-alt токен існує і status = 'pending'
-  be -> db : UPDATE board_mentors\nSET mentor_id, status='accepted', accepted_at
-  activate db
-  db --> be : ok
-  deactivate db
-  be --> fe2 : 200 OK + дошка (read-only)
-  fe2 --> mentor : дошка в режимі «перегляд і коментарі»
-else токен невідомий, відкликаний або вже використаний
-  be --> fe2 : 403 Forbidden
-  deactivate be
-  fe2 --> mentor : «немає доступу»
-  deactivate fe2
-end
-
-== Відкликання доступу (FR-015) ==
-cand -> fe1 : «Відкликати доступ» біля імені ментора
-activate fe1
-fe1 -> be : DELETE /boards/{id}/mentors/{mentor_id}
-activate be
-be -> db : UPDATE board_mentors SET status='revoked'
-activate db
-db --> be : ok
-deactivate db
+== Відкликання ==
+cand -> fe1 : «Відкликати доступ»
+fe1 -> be : DELETE /v1/boards/{id}/mentors/{mentor_id}\nBearer JWT кандидата
+be -> db : UPDATE board_mentors\nSET status='revoked', accepted_at=NULL; COMMIT
 be --> fe1 : 204 No Content
-deactivate be
-deactivate fe1
-fe2 -> be : GET /boards/{id}
-activate be
+fe2 -> be : GET /v1/boards/{id}/cards\nBearer JWT ментора
+be -> db : перевірити прийнятий доступ до дошки
 be --> fe2 : 403 Forbidden
-deactivate be
 fe2 --> mentor : «немає доступу»
-
 @enduml

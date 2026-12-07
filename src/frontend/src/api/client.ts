@@ -209,10 +209,10 @@ export const api = {
     request<void>("DELETE", `/v1/boards/${boardId}/stages/${stageId}`),
 
   // --- cards ---
-  listCards: (boardId: string, limit = 100, offset = 0) =>
+  listCards: (boardId: string, limit = 100, offset = 0, status?: CardOut["status"]) =>
     request<CardListResponse>(
       "GET",
-      `/v1/boards/${boardId}/cards?limit=${limit}&offset=${offset}`,
+      `/v1/boards/${boardId}/cards?limit=${limit}&offset=${offset}${status ? `&status=${status}` : ""}`,
     ),
   createCard: (boardId: string, payload: CardCreate) =>
     request<CardOut>("POST", `/v1/boards/${boardId}/cards`, payload),

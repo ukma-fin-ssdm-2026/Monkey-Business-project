@@ -1,0 +1,7 @@
+{
+  "elapsedMs": 578.0649000000012,
+  "limitMs": 60000,
+  "start": "registration form ready",
+  "end": "first saved card visible",
+  "method": "automated; excludes human reading/decision time"
+}

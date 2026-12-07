@@ -97,6 +97,7 @@ export function StageColumn({
               <CardItem
                 key={card.id}
                 card={card}
+                stageName={stage.name}
                 index={index}
                 draggable={canWrite}
                 onOpen={onOpenCard}

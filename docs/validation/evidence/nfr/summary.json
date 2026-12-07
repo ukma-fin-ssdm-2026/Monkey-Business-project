@@ -1,0 +1,35 @@
+{
+  "startedAt": "2026-12-07T21:27:59.969Z",
+  "summary": [
+    {
+      "title": "FR-006/FR-017: stage-specific overdue marker and persisted closed cards",
+      "status": "passed",
+      "durationMs": 3126
+    },
+    {
+      "title": "PERF-1/PERF-2: 100-card board during 20 concurrent CRUD sessions",
+      "status": "passed",
+      "durationMs": 17872
+    },
+    {
+      "title": "USAB-1: board, creation, card and mentors at 360px",
+      "status": "passed",
+      "durationMs": 1351
+    },
+    {
+      "title": "USAB-1: board, creation, card and mentors at 768px",
+      "status": "passed",
+      "durationMs": 1201
+    },
+    {
+      "title": "USAB-1: board, creation, card and mentors at 1280px",
+      "status": "passed",
+      "durationMs": 1203
+    },
+    {
+      "title": "USAB-2: registration to first persisted, visible card under 60 seconds",
+      "status": "passed",
+      "durationMs": 1029
+    }
+  ]
+}

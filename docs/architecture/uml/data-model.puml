@@ -31,6 +31,8 @@ entity "users" as users {
   * <back:#FFDDDD>password_hash</back> : VARCHAR <<sensitive>>
   * role : ENUM('candidate','mentor','admin')
   * is_active : BOOLEAN
+  * failed_login_attempts : INT = 0
+  locked_until : TIMESTAMP
   created_at : TIMESTAMP
 }
 
@@ -60,6 +62,7 @@ entity "stages" as stages {
   * board_id : UUID <<FK>>
   * name : VARCHAR
   * order_index : INT
+  created_at : TIMESTAMP
 }
 
 entity "cards" as cards {
@@ -92,8 +95,9 @@ entity "card_notes" as card_notes {
   --
   * card_id : UUID <<FK>>
   <back:#FFDDDD>content</back> : TEXT <<sensitive>>
-  source : ENUM('candidate','ai_assistant')
+  source : ENUM('candidate','recruiter','ai')
   created_at : TIMESTAMP
+  updated_at : TIMESTAMP
 }
 
 entity "comments" as comments {

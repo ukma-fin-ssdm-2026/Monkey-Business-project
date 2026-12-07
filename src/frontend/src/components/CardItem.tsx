@@ -25,19 +25,22 @@ function formatDeadline(iso: string | null): string | null {
   });
 }
 
-function isOverdue(iso: string | null): boolean {
-  if (!iso) return false;
-  return new Date(iso).getTime() < Date.now();
+function isOverdue(card: CardOut, stageName: string): boolean {
+  const name = stageName.trim().toLocaleLowerCase("uk-UA").replace(/[’ʼ]/g, "'");
+  return card.status === "active" && !!card.deadline &&
+    ["скринінг", "технічне інтерв'ю"].includes(name) &&
+    new Date(card.deadline).getTime() < Date.now();
 }
 
 interface Props {
   card: CardOut;
+  stageName: string;
   index: number;
   draggable: boolean;
   onOpen: (cardId: string) => void;
 }
 
-export function CardItem({ card, index, draggable, onOpen }: Props) {
+export function CardItem({ card, stageName, index, draggable, onOpen }: Props) {
   const deadline = formatDeadline(card.deadline);
 
   // The library ignores drags that start on a <button> unless interactive
@@ -68,7 +71,7 @@ export function CardItem({ card, index, draggable, onOpen }: Props) {
           </span>
           <span className="card-position">{card.position}</span>
           {deadline && (
-            <span className={`card-deadline${isOverdue(card.deadline) ? " overdue" : ""}`}>
+            <span className={`card-deadline${isOverdue(card, stageName) ? " overdue" : ""}`}>
               ⏰ {deadline}
             </span>
           )}

@@ -242,10 +242,10 @@ label {
 
 .board-columns {
   flex: 1;
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: 14px;
   padding: 16px 20px;
-  overflow-x: auto;
   align-items: flex-start;
 }
 
@@ -275,8 +275,7 @@ label {
 .stage-column {
   background: #ebecf0;
   border-radius: var(--radius);
-  min-width: 280px;
-  max-width: 280px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 110px);
@@ -388,11 +387,14 @@ label {
 }
 
 .card-company {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-weight: 600;
   font-size: 14px;
 }
 
 .card-position {
+  overflow-wrap: anywhere;
   display: block;
   font-size: 13px;
   color: var(--text-muted);
@@ -753,4 +755,79 @@ button.danger-text:hover {
 .invitation-info code {
   font-size: 12px;
   word-break: break-all;
+}
+
+/* Keep flex/grid children and user-entered text within the viewport. */
+.board-topbar > div,
+.field-row > *,
+.inline-form > *,
+.inline-form-row > *,
+.modal-header h2,
+.stage-header h3 {
+  min-width: 0;
+}
+
+.board-id-hint,
+.current-user,
+.modal-header h2,
+.stage-header h3,
+.notes-list p {
+  overflow-wrap: anywhere;
+}
+
+.add-stage-button {
+  justify-self: start;
+}
+
+@media (max-width: 600px) {
+  .board-topbar {
+    padding: 12px;
+  }
+
+  .board-topbar-actions,
+  .current-user {
+    width: 100%;
+  }
+
+  .board-columns {
+    padding: 12px;
+  }
+
+  .stage-column {
+    max-height: none;
+  }
+
+  .field-row,
+  .inline-form,
+  .inline-form-row {
+    flex-direction: column;
+  }
+
+  .modal-actions,
+  .note-meta,
+  .comment-meta,
+  .mentors-list li {
+    flex-wrap: wrap;
+  }
+
+  .modal-overlay {
+    padding: 12px;
+  }
+
+  .modal-body,
+  .modal-header,
+  .modal-section {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .auth-card {
+    padding: 20px;
+  }
+
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
 }
