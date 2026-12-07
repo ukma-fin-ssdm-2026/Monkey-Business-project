@@ -149,8 +149,11 @@ jobs:
           swa_token=$(az_run <<'AZ'
           if [ "$DEPLOY_API" = "true" ]; then
             az extension add --name containerapp --upgrade --only-show-errors
+            # Інструмент: Codex
+            # Застосування: Оновлення образу API в mb-api з кількома контейнерами.
+            # Верифікація: Селектор контейнера звірено з назвою mb-api в Azure.
             az containerapp update -g "$RESOURCE_GROUP" -n "$CONTAINER_APP" \
-              --image "$IMAGE:$TAG" --output none
+              --container-name "$CONTAINER_APP" --image "$IMAGE:$TAG" --output none
 
             # A revision that fails to start (bad image, failed migration) never
             # becomes "latest ready", and the old one keeps serving traffic.
