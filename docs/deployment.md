@@ -144,6 +144,7 @@ az account show --query "{AZURE_SUBSCRIPTION_ID:id}" -o table
 
 ```bash
 RG=monkey-business; ACR=mbacrnsydorchuk
+az provider register --namespace Microsoft.ContainerRegistry --wait
 az acr create -g $RG -n $ACR --sku Standard -l northeurope
 ACR_ID=$(az acr show -n $ACR --query id -o tsv)
 
