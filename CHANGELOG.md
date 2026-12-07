@@ -21,12 +21,21 @@
 - Ручний workflow `deploy-azure.yml` розгортає API (образ в Azure Container Registry, Container
   App `mb-api`) і фронтенд (Static Web App `mb-web`) в Azure; вхід через OIDC
   без збережених ключів Azure. Налаштування — `docs/deployment.md`.
+- Щоденна зашифрована резервна копія БД у S3-сумісне сховище: образ і скрипти
+  `deploy/backup/` (`pg_dump`, шифрування age відкритим ключем, rclone),
+  скрипт відновлення й локальна перевірка `deploy/backup/test-roundtrip.sh`.
+  Workflow `deploy-azure.yml` публікує образ і оновлює завдання Container
+  Apps `mb-backup`. Створення завдання — `docs/deployment.md`.
 
 ### Changed:
 
 - Повільний набір тестів із PostgreSQL (`lab07-card-order.yml`) більше не
   запускається на pull request — лише після злиття в `main` і вручну
   (`workflow_dispatch`); на PR лишається швидкий набір `CI / build`.
+- Діаграму розгортання приведено до фактичного розгортання на керованих
+  сервісах Azure (Static Web Apps, Container Apps, керований PostgreSQL,
+  Container Registry) замість VPS з nginx і Docker Compose; формулювання
+  моделі загроз (TB-1, R1, R6) узгоджено з нею.
 
 ### Fixed:
 
