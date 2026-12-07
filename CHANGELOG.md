@@ -18,6 +18,9 @@
   (pytest із PostgreSQL + Vitest) щонайменше 5 разів на одному коміті;
   `scripts/find_flaky_tests.py` виводить тести з різним результатом між
   повторами; тести — `tests/test_find_flaky_tests.py`.
+- Ручний workflow `deploy-azure.yml` розгортає API (образ у GHCR організації, Container
+  App `mb-api`) і фронтенд (Static Web App `mb-web`) в Azure; вхід через OIDC
+  без збережених ключів Azure. Налаштування — `docs/deployment.md`.
 
 ### Changed:
 

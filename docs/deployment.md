@@ -44,7 +44,7 @@ flowchart LR
 
 ## Ресурси Azure
 
-Підписка — Azure Free Trial з увімкненим лімітом витрат. Усі ресурси розміщено в групі `monkey-business`.
+Підписка — pay-as-you-go (07.12.2026 переведена з Azure Free Trial після завершення пробного періоду), ліміту витрат немає. Усі ресурси розміщено в групі `monkey-business`.
 
 | Ресурс | Тип | Регіон | Конфігурація |
 |---|---|---|---|
@@ -90,7 +90,55 @@ PostgreSQL розміщено в North Europe, бо Free Trial не дозвол
 
 ## Оновлення розгортання
 
-Розгортання виконується вручну. CI ([`ci.yml`](../.github/workflows/ci.yml) та інші workflow у `.github/workflows/`) запускає тести й збірку для PR і `main`. Автоматично розгортається лише документація API на GitHub Pages ([`deploy-api-docs.yml`](../.github/workflows/deploy-api-docs.yml)).
+Розгортання запускається вручну: або однією кнопкою через workflow [`deploy-azure.yml`](../.github/workflows/deploy-azure.yml), або локально за кроками з розділів [Backend](#backend) і [Frontend](#frontend). CI ([`ci.yml`](../.github/workflows/ci.yml) та інші workflow у `.github/workflows/`) запускає тести й збірку для PR і `main`. Без участі людини розгортається лише документація API на GitHub Pages ([`deploy-api-docs.yml`](../.github/workflows/deploy-api-docs.yml)).
+
+### Автоматичне розгортання (GitHub Actions)
+
+На GitHub: **Actions → Deploy to Azure → Run workflow**, гілка `main`, поле `target` — `all`, `api` або `frontend`. Workflow працює лише на `main` і розгортає коміт, на який вказує `main` у момент запуску.
+
+Що він робить:
+1. збирає образ API з тегом короткого SHA коміту, публікує його в реєстр організації `ghcr.io/ukma-fin-ssdm-2026/monkey-business-api` і перевіряє, що образ доступний без авторизації;
+2. збирає фронтенд (`npm run build` з `VITE_API_BASE_URL`);
+3. входить в Azure, перемикає `mb-api` на новий образ і чекає, доки нова ревізія стане готовою;
+4. отримує в Azure токен розгортання `mb-web` і завантажує `dist` через SWA CLI;
+5. перевіряє, що `/health` API і головна сторінка застосунку повертають 200.
+
+Якщо нова ревізія API не запускається (помилка міграції, зламаний образ), крок 3 завершується помилкою, а трафік далі обслуговує попередня ревізія.
+
+**Вхід в Azure — через OIDC.** У групі `monkey-business` є керована ідентичність `mb-deploy` з роллю Contributor на цю групу. Вона довіряє токенам GitHub лише від запусків цього репозиторію на гілці `main`. Паролів чи ключів Azure в секретах GitHub немає, тому на спільних раннерах курсу нема чого викрасти надовго.
+
+Секрети репозиторію (**Settings → Secrets and variables → Actions**):
+
+| Секрет | Значення |
+|---|---|
+| `AZURE_CLIENT_ID` | `clientId` ідентичності `mb-deploy` |
+| `AZURE_TENANT_ID` | ідентифікатор каталогу (tenant) університету |
+| `AZURE_SUBSCRIPTION_ID` | ідентифікатор підписки |
+
+Одноразове налаштування ідентичності (Azure Cloud Shell, власник підписки):
+
+```bash
+RG=monkey-business
+az provider register --namespace Microsoft.ManagedIdentity
+az identity create -g $RG -n mb-deploy -l northeurope
+az identity federated-credential create -g $RG --identity-name mb-deploy --name github-main \
+  --issuer https://token.actions.githubusercontent.com \
+  --subject repo:ukma-fin-ssdm-2026/Monkey-Business-project:ref:refs/heads/main \
+  --audiences api://AzureADTokenExchange
+az role assignment create \
+  --assignee-object-id $(az identity show -g $RG -n mb-deploy --query principalId -o tsv) \
+  --assignee-principal-type ServicePrincipal \
+  --role b24988ac-6180-42a0-ab88-20f7382dd24c \
+  --scope $(az group show -n $RG --query id -o tsv)
+az identity show -g $RG -n mb-deploy --query "{AZURE_CLIENT_ID:clientId, AZURE_TENANT_ID:tenantId}" -o table
+az account show --query "{AZURE_SUBSCRIPTION_ID:id}" -o table
+```
+
+`b24988ac-…` — ідентифікатор вбудованої ролі Contributor. Останні дві команди виводять значення для секретів.
+
+**Образ — у реєстрі організації.** Workflow публікує його вбудованим `GITHUB_TOKEN`, тому персональні токени й пакети не потрібні. Container Apps завантажує образ без авторизації, а GitHub створює новий пакет приватним. Тому після першого запуску (він зупиниться на перевірці доступності образу) пакет треба один раз зробити публічним: сторінка репозиторію → **Packages** → `monkey-business-api` → **Package settings** → **Change visibility** → Public, і запустити workflow ще раз.
+
+Розділи нижче описують ті самі кроки вручну — на випадок, коли workflow недоступний.
 
 Команди `az` виконуються в Azure Cloud Shell (Bash) або локально після `az login`. Потрібна роль Contributor на групі `monkey-business`.
 
@@ -161,19 +209,20 @@ az role assignment create --assignee <email>@ukma.edu.ua --role Contributor \
 | Container Apps (Consumption) | Щомісяця 180 000 vCPU-с, 360 000 GiB-с і 2 млн запитів, без обмеження строку. Коли реплік нуль, оплата не нараховується. За 0.25 vCPU / 0.5 GiB це близько 200 активних годин на місяць. |
 | PostgreSQL B1ms | 750 год на місяць і 32 GB сховища протягом 12 місяців від створення облікового запису Azure |
 | Static Web Apps | план Free |
-| Підписка Free Trial | Кредит $200 на 30 днів. Ліміт витрат увімкнено, тому списань з картки немає. Після 30 днів підписку вимкнуть, якщо не перейти на pay-as-you-go. Безкоштовні обсяги вище після переходу зберігаються. |
+| Підписка pay-as-you-go | Сама підписка безкоштовна, оплачується лише використання понад безкоштовні обсяги вище. Ліміту витрат немає, тому варто мати бюджет зі сповіщенням (Cost Management → Budgets). |
+| Керована ідентичність `mb-deploy` | безкоштовно |
 | Домен | $0 за перший рік, далі $26.99 на рік |
 
 ## Відомі обмеження
 
-- **Немає автоматичного розгортання (CD)**: оновлення виконуються вручну за кроками вище.
-- **Образ у персональному реєстрі** `ghcr.io/punguiin`: інші учасники не можуть публікувати нові образи.
+- **Розгортання не запускається саме**: workflow `deploy-azure.yml` треба запустити вручну після злиття в `main`.
+- **Два реєстри образів**: workflow `deploy-azure.yml` публікує в `ghcr.io/ukma-fin-ssdm-2026/monkey-business-api`, а ручні кроки з розділу [Backend](#backend) — у персональний `ghcr.io/punguiin/mb-api`, куди може писати лише його власник.
 - **Mailtrap у режимі sandbox**: листи-запрошення потрапляють у тестову скриньку Mailtrap (`inbox_id=4439163`), а не на реальну пошту ментора.
 - **Журнали не зберігаються**; моніторинг (Prometheus/Grafana з [ADR-003](architecture/decisions/ADR-003.md)) не розгорнуто.
 - **Сервер БД має публічну адресу**: firewall пропускає всі IP-адреси Azure, а не лише наші ресурси. Захист — пароль і TLS.
 - **Холодний старт**: перший запит після простою відповідає повільніше.
 - **Домен без `www`** не налаштовано.
-- **Free Trial** діє 30 днів від реєстрації.
+- **PostgreSQL безкоштовний лише 12 місяців** від створення облікового запису Azure; далі сервер B1ms оплачується.
 
 ## Відтворення з нуля
 
@@ -248,7 +297,7 @@ az role assignment create --assignee <email>@ukma.edu.ua --role Contributor \
 |---|---|
 | [«1. Оцінювання документації (8 балів)»](<https://ssdm-2026.cs-courses.org/midterm-evaluation.html#1._Оцінювання_документації_(8_балів)_0>), критерій 5 «Інструкції запуску (локально/розгорнуто)» | Локальний запуск — [`src/api/README.md`](../src/api/README.md), [`src/frontend/README.md`](../src/frontend/README.md). Онлайн-доступ — розділ «Розгорнута версія» в [`README.md`](../README.md) і цей документ. |
 | [«2. Оцінювання запуску та демонстрації проєкту (7 балів)»](<https://ssdm-2026.cs-courses.org/midterm-evaluation.html#2._Оцінювання_запуску_та_демонстрації_проєкту_(7_балів)_0>), рівень «Зовнішнє розгортання» | https://www.interviewboard.app |
-| [«3. Примітки щодо подання»](<https://ssdm-2026.cs-courses.org/midterm-evaluation.html#3._Примітки_щодо_подання_0>): конфігурація CI/CD видима в репозиторії, документація відповідає поточному стану | CI — [`.github/workflows/`](../.github/workflows/). Процес розгортання описано в цьому документі (ручний, без CD-конфігурації). |
+| [«3. Примітки щодо подання»](<https://ssdm-2026.cs-courses.org/midterm-evaluation.html#3._Примітки_щодо_подання_0>): конфігурація CI/CD видима в репозиторії, документація відповідає поточному стану | CI — [`.github/workflows/`](../.github/workflows/). Розгортання — [`deploy-azure.yml`](../.github/workflows/deploy-azure.yml) (запуск вручну), процес описано в цьому документі. |
 
 ## Використання ШІ
 - **Інструмент:** Claude Code
@@ -256,4 +305,6 @@ az role assignment create --assignee <email>@ukma.edu.ua --role Contributor \
 - **Верифікація:**
   - команди виконано вручну в Azure Cloud Shell 01.11.2026, результати звірено з виводом `az`;
   - адреси, CORS і маршрути SPA перевірено HTTP-запитами до розгорнутих сервісів;
-  - роботу застосунку (реєстрація, дошка, картка, запрошення ментора через Mailtrap) перевірено вручну в браузері.
+  - роботу застосунку (реєстрація, дошка, картка, запрошення ментора через Mailtrap) перевірено вручну в браузері;
+  - після переходу на pay-as-you-go 07.12.2026 `/health`, вхід через API і головну сторінку перевірено HTTP-запитами;
+  - workflow `deploy-azure.yml` і розділ «Автоматичне розгортання» ще не перевірено робочим запуском: YAML розібрано локально, shell-кроки перевірено через `bash -n`.

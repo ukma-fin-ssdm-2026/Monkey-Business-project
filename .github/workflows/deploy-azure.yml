@@ -1,0 +1,220 @@
+# Інструмент: Claude Code.
+# Застосування: ручне розгортання в Azure однією кнопкою — збірка й публікація
+# образу API в GHCR, перемикання Container App mb-api на новий образ, збірка
+# фронтенду й завантаження в Static Web App mb-web. Кроки повторюють ручну
+# інструкцію з docs/deployment.md.
+# Верифікація: YAML розібрано локально, shell-кроки перевірено через `bash -n`.
+# Робочий прогін можливий лише після налаштування секретів і злиття в main
+# (розділ «Автоматичне розгортання» в docs/deployment.md).
+#
+# Раннери спільні для всіх команд курсу, тому довготривалих облікових даних
+# у секретах немає: вхід в Azure через OIDC (короткоживучий токен, який Azure
+# приймає лише від запусків цього репозиторію на гілці main), образ публікується
+# в реєстр організації вбудованим GITHUB_TOKEN, а токен розгортання Static Web
+# Apps запитується в Azure під час запуску.
+name: Deploy to Azure
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Що розгортати"
+        type: choice
+        options: [all, api, frontend]
+        default: all
+
+permissions:
+  contents: read
+  id-token: write
+  packages: write
+
+concurrency:
+  group: deploy-azure
+  cancel-in-progress: false
+
+env:
+  RESOURCE_GROUP: monkey-business
+  CONTAINER_APP: mb-api
+  STATIC_WEB_APP: mb-web
+  IMAGE: ghcr.io/ukma-fin-ssdm-2026/monkey-business-api
+  API_URL: https://mb-api.calmmeadow-96006ddf.northeurope.azurecontainerapps.io
+  WEB_URL: https://www.interviewboard.app
+
+jobs:
+  deploy:
+    # The Azure federated credential trusts only refs/heads/main, so a run from
+    # any other branch would fail at login after already pushing an image.
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux]
+    timeout-minutes: 30
+    env:
+      DEPLOY_API: ${{ inputs.target != 'frontend' }}
+      DEPLOY_WEB: ${{ inputs.target != 'api' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Pick image tag
+        run: echo "TAG=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+
+      - name: Build and push API image
+        if: env.DEPLOY_API == 'true'
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Keep the registry login out of the shared runner's ~/.docker.
+          export DOCKER_CONFIG="$RUNNER_TEMP/docker-config"
+          mkdir -p "$DOCKER_CONFIG"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # The source label links the package to this repository on GitHub.
+          docker build \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            -t "$IMAGE:$TAG" .
+          docker push "$IMAGE:$TAG"
+
+      - name: Check that the image is public
+        if: env.DEPLOY_API == 'true'
+        run: |
+          set -euo pipefail
+          # Container Apps pulls the image without credentials. A package is
+          # private when first published, and the pull would fail only later,
+          # inside Azure, with a much less obvious error.
+          repo="${IMAGE#ghcr.io/}"
+          anon=$(curl -sSf "https://ghcr.io/token?scope=repository:$repo:pull" \
+            | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $anon" \
+            -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json" \
+            "https://ghcr.io/v2/$repo/manifests/$TAG")
+          if [ "$code" != "200" ]; then
+            echo "::error::$IMAGE:$TAG is not publicly pullable (HTTP $code). Make the package public: repository page -> Packages -> monkey-business-api -> Package settings -> Change visibility, then run the workflow again."
+            exit 1
+          fi
+
+      - name: Setup Node
+        if: env.DEPLOY_WEB == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Build frontend
+        if: env.DEPLOY_WEB == 'true'
+        working-directory: src/frontend
+        env:
+          VITE_API_BASE_URL: ${{ env.API_URL }}
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+
+      - name: Install Static Web Apps CLI
+        if: env.DEPLOY_WEB == 'true'
+        # Exact version and no lifecycle scripts (SonarCloud githubactions:S6505):
+        # packages fetched at deploy time must not run code on the runner.
+        run: >-
+          npm install --ignore-scripts --no-save --no-audit --no-fund
+          --prefix "$RUNNER_TEMP/swa-cli" @azure/static-web-apps-cli@2.1.0
+
+      - name: Deploy to Azure
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          set -euo pipefail
+
+          oidc_token=$(curl -sSf \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://AzureADTokenExchange" \
+            | sed -n 's/.*"value":"\([^"]*\)".*/\1/p')
+          if [ -z "$oidc_token" ]; then
+            echo "::error::Could not get an OIDC token from GitHub"
+            exit 1
+          fi
+          echo "::add-mask::$oidc_token"
+
+          # The Azure CLI runs in a container because the runners do not have it
+          # installed. The script goes in over stdin, so nothing is mounted.
+          # Everything the script prints goes to stderr except the Static Web
+          # Apps deployment token, which is the only thing on stdout.
+          swa_token=$(docker run --rm -i \
+            -e OIDC_TOKEN="$oidc_token" \
+            -e AZURE_CLIENT_ID -e AZURE_TENANT_ID -e AZURE_SUBSCRIPTION_ID \
+            -e RESOURCE_GROUP -e CONTAINER_APP -e STATIC_WEB_APP \
+            -e IMAGE -e TAG -e DEPLOY_API -e DEPLOY_WEB \
+            mcr.microsoft.com/azure-cli:latest bash -s <<'AZ'
+          set -euo pipefail
+          exec 3>&1 1>&2
+
+          az login --service-principal \
+            --username "$AZURE_CLIENT_ID" --tenant "$AZURE_TENANT_ID" \
+            --federated-token "$OIDC_TOKEN" --output none
+          az account set --subscription "$AZURE_SUBSCRIPTION_ID"
+
+          if [ "$DEPLOY_API" = "true" ]; then
+            az extension add --name containerapp --upgrade --only-show-errors
+            az containerapp update -g "$RESOURCE_GROUP" -n "$CONTAINER_APP" \
+              --image "$IMAGE:$TAG" --output none
+
+            # A revision that fails to start (bad image, failed migration) never
+            # becomes "latest ready", and the old one keeps serving traffic.
+            for attempt in $(seq 1 30); do
+              latest=$(az containerapp show -g "$RESOURCE_GROUP" -n "$CONTAINER_APP" \
+                --query properties.latestRevisionName -o tsv)
+              ready=$(az containerapp show -g "$RESOURCE_GROUP" -n "$CONTAINER_APP" \
+                --query properties.latestReadyRevisionName -o tsv)
+              if [ -n "$latest" ] && [ "$latest" = "$ready" ]; then
+                echo "Revision $latest is ready"
+                break
+              fi
+              if [ "$attempt" = 30 ]; then
+                echo "::error::Revision $latest did not become ready; $ready is still serving"
+                exit 1
+              fi
+              sleep 10
+            done
+          fi
+
+          if [ "$DEPLOY_WEB" = "true" ]; then
+            az staticwebapp secrets list -g "$RESOURCE_GROUP" -n "$STATIC_WEB_APP" \
+              --query properties.apiKey -o tsv >&3
+          fi
+          AZ
+          )
+
+          if [ "$DEPLOY_WEB" = "true" ]; then
+            if [ -z "$swa_token" ]; then
+              echo "::error::Azure returned no Static Web Apps deployment token"
+              exit 1
+            fi
+            echo "::add-mask::$swa_token"
+            SWA_CLI_DEPLOYMENT_TOKEN="$swa_token" \
+              "$RUNNER_TEMP/swa-cli/node_modules/.bin/swa" deploy ./src/frontend/dist --env production
+          fi
+
+      - name: Smoke check
+        run: |
+          check() {
+            for attempt in $(seq 1 12); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$1" || true)
+              if [ "$code" = "200" ]; then
+                echo "$1 -> 200"
+                return 0
+              fi
+              sleep 10
+            done
+            echo "::error::$1 returned $code"
+            return 1
+          }
+          if [ "$DEPLOY_API" = "true" ]; then check "$API_URL/health"; fi
+          if [ "$DEPLOY_WEB" = "true" ]; then check "$WEB_URL/"; fi
+
+      - name: Summary
+        run: |
+          {
+            echo "### Розгортання в Azure"
+            echo "- Коміт: \`$GITHUB_SHA\`"
+            echo "- Ціль: \`${{ inputs.target }}\`"
+            if [ "$DEPLOY_API" = "true" ]; then echo "- Образ API: \`$IMAGE:$TAG\`"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
