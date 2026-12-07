@@ -51,6 +51,8 @@ flowchart LR
 | `mb-pg-nsydorchuk` | Azure Database for PostgreSQL, Flexible Server | North Europe | Burstable `Standard_B1ms`, 32 GiB, PostgreSQL 17, HA вимкнено, автоматичні резервні копії 7 днів, база `interview_board` |
 | `mb-env` | Container Apps Environment | North Europe | план Consumption, журнали не зберігаються (`--logs-destination none`) |
 | `mb-api` | Container App | North Europe | образ `ghcr.io/punguiin/mb-api:4eb3035`, 0.25 vCPU / 0.5 GiB, 0–1 репліка, зовнішній ingress на порт 8000 |
+| `mbacrnsydorchuk` | Container Registry | North Europe | рівень Standard, обліковий запис адміністратора вимкнено; образи API, які публікує workflow розгортання |
+| `mb-deploy` | Керована ідентичність (user-assigned) | North Europe | вхід workflow розгортання через OIDC; Contributor на групу, AcrPush на реєстр |
 | `mb-web` | Static Web App | West Europe (контент роздається глобально) | план Free, домени `www.interviewboard.app` і стандартний `*.azurestaticapps.net` |
 
 PostgreSQL розміщено в North Europe, бо Free Trial не дозволив створити сервер у West Europe (`The location is restricted from performing this operation`). API працює в тому ж регіоні, що й база.
@@ -97,7 +99,7 @@ PostgreSQL розміщено в North Europe, бо Free Trial не дозвол
 На GitHub: **Actions → Deploy to Azure → Run workflow**, гілка `main`, поле `target` — `all`, `api` або `frontend`. Workflow працює лише на `main` і розгортає коміт, на який вказує `main` у момент запуску.
 
 Що він робить:
-1. збирає образ API з тегом короткого SHA коміту, публікує його в реєстр організації `ghcr.io/ukma-fin-ssdm-2026/monkey-business-api` і перевіряє, що образ доступний без авторизації;
+1. збирає образ API з тегом короткого SHA коміту й публікує його в Azure Container Registry `mbacrnsydorchuk.azurecr.io/mb-api`;
 2. збирає фронтенд (`npm run build` з `VITE_API_BASE_URL`);
 3. входить в Azure, перемикає `mb-api` на новий образ і чекає, доки нова ревізія стане готовою;
 4. отримує в Azure токен розгортання `mb-web` і завантажує `dist` через SWA CLI;
@@ -136,7 +138,31 @@ az account show --query "{AZURE_SUBSCRIPTION_ID:id}" -o table
 
 `b24988ac-…` — ідентифікатор вбудованої ролі Contributor. Останні дві команди виводять значення для секретів.
 
-**Образ — у реєстрі організації.** Workflow публікує його вбудованим `GITHUB_TOKEN`, тому персональні токени й пакети не потрібні. Container Apps завантажує образ без авторизації, а GitHub створює новий пакет приватним. Тому після першого запуску (він зупиниться на перевірці доступності образу) пакет треба один раз зробити публічним: сторінка репозиторію → **Packages** → `monkey-business-api` → **Package settings** → **Change visibility** → Public, і запустити workflow ще раз.
+**Образ — в Azure Container Registry `mbacrnsydorchuk`.** Організація на GitHub забороняє публічні пакети, а Container Apps не може завантажити приватний пакет GHCR без персонального токена, тому образ зберігається в реєстрі в нашій підписці. Workflow отримує короткоживучий токен реєстру через ту саму ідентичність `mb-deploy` (роль AcrPush), а `mb-api` завантажує образ через власну системну ідентичність (роль AcrPull). Паролів реєстру немає, обліковий запис адміністратора реєстру вимкнено.
+
+Одноразове налаштування реєстру (Azure Cloud Shell, власник підписки):
+
+```bash
+RG=monkey-business; ACR=mbacrnsydorchuk
+az acr create -g $RG -n $ACR --sku Standard -l northeurope
+ACR_ID=$(az acr show -n $ACR --query id -o tsv)
+
+# mb-deploy публікує образи
+az role assignment create \
+  --assignee-object-id $(az identity show -g $RG -n mb-deploy --query principalId -o tsv) \
+  --assignee-principal-type ServicePrincipal \
+  --role 8311e382-0749-4cb8-b61a-304f252e45ec --scope $ACR_ID
+
+# mb-api завантажує образи
+az containerapp identity assign -g $RG -n mb-api --system-assigned
+az role assignment create \
+  --assignee-object-id $(az containerapp show -g $RG -n mb-api --query identity.principalId -o tsv) \
+  --assignee-principal-type ServicePrincipal \
+  --role 7f951dda-4ed3-4680-a7ca-43fe172d538d --scope $ACR_ID
+az containerapp registry set -g $RG -n mb-api --server $ACR.azurecr.io --identity system
+```
+
+`8311e382-…` — роль AcrPush, `7f951dda-…` — AcrPull. Рівень реєстру має бути саме Standard: безкоштовний обсяг підписки покриває один реєстр Standard, а не Basic.
 
 Розділи нижче описують ті самі кроки вручну — на випадок, коли workflow недоступний.
 
@@ -210,19 +236,20 @@ az role assignment create --assignee <email>@ukma.edu.ua --role Contributor \
 | PostgreSQL B1ms | 750 год на місяць і 32 GB сховища протягом 12 місяців від створення облікового запису Azure |
 | Static Web Apps | план Free |
 | Підписка pay-as-you-go | Сама підписка безкоштовна, оплачується лише використання понад безкоштовні обсяги вище. Ліміту витрат немає, тому варто мати бюджет зі сповіщенням (Cost Management → Budgets). |
+| Container Registry | Один реєстр Standard зі 100 GB сховища протягом 12 місяців від створення облікового запису Azure (перевірено на сторінці Free services порталу 07.12.2026); далі оплачується подобово |
 | Керована ідентичність `mb-deploy` | безкоштовно |
 | Домен | $0 за перший рік, далі $26.99 на рік |
 
 ## Відомі обмеження
 
 - **Розгортання не запускається саме**: workflow `deploy-azure.yml` треба запустити вручну після злиття в `main`.
-- **Два реєстри образів**: workflow `deploy-azure.yml` публікує в `ghcr.io/ukma-fin-ssdm-2026/monkey-business-api`, а ручні кроки з розділу [Backend](#backend) — у персональний `ghcr.io/punguiin/mb-api`, куди може писати лише його власник.
+- **Два реєстри образів**: workflow `deploy-azure.yml` публікує в `mbacrnsydorchuk.azurecr.io/mb-api`, а ручні кроки з розділу [Backend](#backend) — у персональний публічний `ghcr.io/punguiin/mb-api`, куди може писати лише його власник.
 - **Mailtrap у режимі sandbox**: листи-запрошення потрапляють у тестову скриньку Mailtrap (`inbox_id=4439163`), а не на реальну пошту ментора.
 - **Журнали не зберігаються**; моніторинг (Prometheus/Grafana з [ADR-003](architecture/decisions/ADR-003.md)) не розгорнуто.
 - **Сервер БД має публічну адресу**: firewall пропускає всі IP-адреси Azure, а не лише наші ресурси. Захист — пароль і TLS.
 - **Холодний старт**: перший запит після простою відповідає повільніше.
 - **Домен без `www`** не налаштовано.
-- **PostgreSQL безкоштовний лише 12 місяців** від створення облікового запису Azure; далі сервер B1ms оплачується.
+- **PostgreSQL і Container Registry безкоштовні лише 12 місяців** від створення облікового запису Azure; далі сервер B1ms і реєстр оплачуються.
 
 ## Відтворення з нуля
 
@@ -307,4 +334,4 @@ az role assignment create --assignee <email>@ukma.edu.ua --role Contributor \
   - адреси, CORS і маршрути SPA перевірено HTTP-запитами до розгорнутих сервісів;
   - роботу застосунку (реєстрація, дошка, картка, запрошення ментора через Mailtrap) перевірено вручну в браузері;
   - після переходу на pay-as-you-go 07.12.2026 `/health`, вхід через API і головну сторінку перевірено HTTP-запитами;
-  - workflow `deploy-azure.yml` і розділ «Автоматичне розгортання» ще не перевірено робочим запуском: YAML розібрано локально, shell-кроки перевірено через `bash -n`.
+  - workflow `deploy-azure.yml`: YAML розібрано локально, shell-кроки перевірено через `bash -n`, крок розгортання прогнано локально з підставними `docker` і `az`; збірку й публікацію образу на раннері підтвердив перший запуск (ще з реєстром GHCR). Варіант з Azure Container Registry і команди налаштування реєстру робочим запуском ще не перевірено.
