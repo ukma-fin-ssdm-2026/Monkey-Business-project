@@ -17,13 +17,14 @@ import yaml
 from pathlib import Path
 
 from .errors import register_error_handlers
-from . import auth, db
+from . import auth, db, metrics
 from .routers import boards, card_links, card_notes, cards, comments, mentors, stages
 
 SPEC_PATH = (
     Path(__file__).resolve().parents[2] / "docs" / "api" / "openapi-generated.yaml"
 )
 logger = logging.getLogger(__name__)
+API_PREFIX = "/v1"
 
 
 def save_openapi_spec(app: FastAPI):
@@ -69,15 +70,22 @@ app = FastAPI(
 
 register_error_handlers(app)
 
-app.include_router(boards.router, prefix="/v1")
-app.include_router(stages.router, prefix="/v1")
-app.include_router(cards.router, prefix="/v1")
-app.include_router(card_links.router, prefix="/v1")
-app.include_router(card_notes.router, prefix="/v1")
-app.include_router(comments.router, prefix="/v1")
-app.include_router(mentors.mentors_router, prefix="/v1")
-app.include_router(mentors.invitations_router, prefix="/v1")
-app.include_router(auth.router, prefix="/v1")
+# Інструмент: Codex
+# Застосування: Підключення /metrics і збору метрик HTTP у FastAPI для FR-026.
+# Верифікація: Перевірено тестами API, що /metrics доступний зі службовим
+# токеном і відсутній у публічній схемі OpenAPI.
+app.add_middleware(metrics.RequestMetricsMiddleware, api_prefix=API_PREFIX)
+app.include_router(metrics.router)
+
+app.include_router(boards.router, prefix=API_PREFIX)
+app.include_router(stages.router, prefix=API_PREFIX)
+app.include_router(cards.router, prefix=API_PREFIX)
+app.include_router(card_links.router, prefix=API_PREFIX)
+app.include_router(card_notes.router, prefix=API_PREFIX)
+app.include_router(comments.router, prefix=API_PREFIX)
+app.include_router(mentors.mentors_router, prefix=API_PREFIX)
+app.include_router(mentors.invitations_router, prefix=API_PREFIX)
+app.include_router(auth.router, prefix=API_PREFIX)
 
 
 @app.get(

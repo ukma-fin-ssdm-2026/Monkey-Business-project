@@ -309,6 +309,15 @@ docker rm -f mb-restore-db && docker network rm mb-restore
 
 [`deploy/backup/test-roundtrip.sh`](../deploy/backup/test-roundtrip.sh) без Azure і Cloudflare піднімає PostgreSQL і підставне S3-сховище (`rclone serve s3`), запускає `backup.sh`, відновлює копію `restore.sh` в окрему базу й перевіряє, що: образ працює не від root; об'єкт у сховищі зашифровано; без відкритого ключа копія не створюється; чужим ключем її не розшифрувати; відновлена таблиця збігається з вихідною (кількість рядків і контрольна сума). Успішний прогін закінчується рядком `BACKUP_ROUNDTRIP_OK`.
 
+## Статистика використання (FR-026)
+
+Grafana та Prometheus можуть працювати в `mb-env` без окремої VNet. [Локальний запуск і перевірка](../src/api/README.md#статистика-використання-fr-026).
+
+1. Для нового образу API задайте `METRICS_SCRAPE_TOKEN` через секрет Container Apps. Зберіть [образ Prometheus](../monitoring/prometheus/Dockerfile) з `--build-arg API_SCHEME=https --build-arg API_HOST=<публічний-домен-API>` і [образ Grafana](../monitoring/grafana/Dockerfile) для `linux/amd64`. Опублікуйте їх у ACR і надайте ідентичностям обох Container Apps право `AcrPull`.
+2. Запустіть Prometheus як `mb-prometheus` з однією постійною реплікою та внутрішнім HTTP ingress на порті `9090`. Підключіть том типу `Secret` у `/run/secrets` і зіставте той самий секрет із файлом `metrics_scrape_token`. Для довготривалої історії Prometheus потрібне сховище з [підтримуваною файловою системою](https://prometheus.io/docs/prometheus/latest/storage/#operational-aspects). З тимчасовим сховищем історія починається заново після заміни репліки.
+3. Запустіть Grafana із зовнішнім HTTPS ingress на порті контейнера `3000` і `PROMETHEUS_URL=http://mb-prometheus`. Перед увімкненням зовнішнього доступу налаштуйте [Microsoft Entra OAuth](https://grafana.com/docs/grafana/latest/setup-grafana/configure-access/configure-authentication/entraid/) з `GF_AUTH_AZUREAD_ALLOWED_GROUPS` для адміністраторів застосунку та роллю Grafana `Viewer`. Встановіть `GF_AUTH_BASIC_ENABLED=false`, `GF_AUTH_DISABLE_LOGIN_FORM=true` і `GF_SERVER_ROOT_URL` на публічну HTTPS-адресу Grafana. Секрет OAuth і випадковий початковий пароль `GF_SECURITY_ADMIN_PASSWORD` передайте через секрети Container Apps.
+4. Перевірте `401` на `/metrics` без токена, наявність даних у дашборді `/d/interview-board-usage` під обліковим записом із дозволеної групи та відмову для користувача поза нею.
+
 ## Журнали та діагностика
 
 ```bash
