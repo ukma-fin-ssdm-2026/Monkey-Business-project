@@ -108,6 +108,14 @@ jobs:
           npm ci --ignore-scripts
           npm run build
 
+      - name: Install Static Web Apps CLI
+        if: env.DEPLOY_WEB == 'true'
+        # Exact version and no lifecycle scripts (SonarCloud githubactions:S6505):
+        # packages fetched at deploy time must not run code on the runner.
+        run: >-
+          npm install --ignore-scripts --no-save --no-audit --no-fund
+          --prefix "$RUNNER_TEMP/swa-cli" @azure/static-web-apps-cli@2.1.0
+
       - name: Deploy to Azure
         env:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
@@ -181,9 +189,8 @@ jobs:
               exit 1
             fi
             echo "::add-mask::$swa_token"
-            cd src/frontend
             SWA_CLI_DEPLOYMENT_TOKEN="$swa_token" \
-              npx --yes @azure/static-web-apps-cli@2 deploy ./dist --env production
+              "$RUNNER_TEMP/swa-cli/node_modules/.bin/swa" deploy ./src/frontend/dist --env production
           fi
 
       - name: Smoke check
