@@ -30,3 +30,6 @@ build/
 .mutmut-cache
 mutants/
 htmlcov/
+tmp/
+src/frontend/test-results/
+src/frontend/playwright-report/

@@ -96,6 +96,11 @@
 - Reliability-тести: [backend](./tests/reliability/) (R1–R3, R10) і [frontend](./src/frontend/tests/reliability.test.tsx) (R5–R8).
 - Запуск: `python -m pytest tests/reliability --no-cov` із кореня та `npm run test:unit -- --run` у `src/frontend`.
 
+## Перевірка продуктивності та інтерфейсу
+
+- [Результати й відтворення](./docs/validation/nfr-review.md): вибрані пункти 10, 11, 15, 17, 18, 28, 29, 30 із review; 100 карток / 20 користувачів, p95 CRUD, адаптивність від 360 px та автоматизований час першої картки.
+- `npm run test:nfr` у `src/frontend`; окремий ручний [workflow NFR](./.github/workflows/nfr.yml). Вимірювання потребують тестової БД і конфігурації API, зазначених у звіті.
+
 ## Аналітика CI/CD — Лаб10
 
 - [Звіт DORA](./docs/ci-cd/dora-summary.md) — чотири метрики, черга й виконання, аналіз парами, першопричини, план покращень, дашборд і бонуси.

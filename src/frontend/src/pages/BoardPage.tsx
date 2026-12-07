@@ -22,6 +22,20 @@ import { MentorsPanel } from "../components/MentorsPanel";
 
 const MAX_CARD_PAGES = 1000;
 
+export function getMovePosition(
+  cards: CardOut[], card: CardOut, stageId: string, visibleIndex: number,
+): number {
+  const destination = cards
+    .filter((item) => item.id !== card.id && item.stage_id === stageId && item.status === "active")
+    .sort((a, b) => a.position_index - b.position_index);
+  // The API inserts among ALL cards, including hidden closed cards. Preserve
+  // their positions when translating the visible drag-and-drop index.
+  const targetPosition = destination[visibleIndex]?.position_index ??
+    (destination.length ? destination[destination.length - 1].position_index + 1 : 0);
+  return card.stage_id === stageId && card.position_index < targetPosition
+    ? targetPosition - 1 : targetPosition;
+}
+
 export async function fetchAllCards(boardId: string): Promise<CardOut[]> {
   const limit = 100;
   let offset = 0;
@@ -29,7 +43,7 @@ export async function fetchAllCards(boardId: string): Promise<CardOut[]> {
   const seenCardIds = new Set<string>();
 
   for (let pageIndex = 0; pageIndex < MAX_CARD_PAGES; pageIndex += 1) {
-    const page = await api.listCards(boardId, limit, offset);
+    const page = await api.listCards(boardId, limit, offset, "active");
     const newItems = page.items.filter((item) => !seenCardIds.has(item.id));
     if (page.items.length > 0 && newItems.length === 0) {
       throw new Error("API повернув сторінку карток без нового прогресу");
@@ -137,6 +151,7 @@ export function BoardPage() {
 
     const card = cards.find((c) => c.id === draggableId);
     if (!card) return;
+    const positionIndex = getMovePosition(cards, card, destination.droppableId, destination.index);
 
     // Оптимістичне оновлення: переносимо картку локально одразу.
     const previousCards = cards;
@@ -155,7 +170,7 @@ export function BoardPage() {
     try {
       await api.moveCard(boardId, draggableId, {
         stage_id: destination.droppableId,
-        position_index: destination.index,
+        position_index: positionIndex,
       });
       await load();
     } catch (err) {
@@ -256,7 +271,7 @@ export function BoardPage() {
                 key={stage.id}
                 stage={stage}
                 cards={cards
-                  .filter((c) => c.stage_id === stage.id)
+                  .filter((c) => c.stage_id === stage.id && c.status === "active")
                   .sort((a, b) => a.position_index - b.position_index)}
                 canWrite={!!canWrite}
                 onOpenCard={setSelectedCardId}
@@ -281,7 +296,10 @@ export function BoardPage() {
           canWrite={!!canWrite}
           onClose={() => setSelectedCardId(null)}
           onUpdated={(updated) => {
-            setCards((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+            setCards((prev) => updated.status === "active"
+              ? prev.map((c) => (c.id === updated.id ? updated : c))
+              : prev.filter((c) => c.id !== updated.id));
+            if (updated.status !== "active") setSelectedCardId(null);
           }}
           onDeleted={(cardId) => {
             setCards((prev) => prev.filter((c) => c.id !== cardId));

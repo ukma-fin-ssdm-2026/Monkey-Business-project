@@ -42,7 +42,7 @@ end note
 
 ' Стрілка залежності: від того, хто викликає, до того, хто надає інтерфейс
 fe -down-> be : REST API\n(HTTPS, JSON, JWT)
-be -down-> db : SQL (asyncpg)
+be -down-> db : SQLAlchemy / psycopg\n(синхронний доступ)
 
 prom -left-> be : /metrics (HTTP)
 prom -down-> db : /metrics\n(postgres_exporter)

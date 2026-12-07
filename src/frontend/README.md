@@ -49,6 +49,12 @@ CORS для адреси фронтенду.
   це обмежує сам API (`require_board_access`, `CandidateOrAdmin`).
 - Єдиний показ помилок API (`ErrorResponse.error.message`) для кожної дії.
 
+## Перевірки
+
+`npm run test:unit` - модульні тести. `npm run test:nfr` - браузерні сценарії
+карток, адаптивність від 360 px і вимірювання продуктивності. Потрібні зібраний
+фронтенд, браузер Playwright та API з тестовою БД. [Запуск і результати](../../docs/validation/nfr-review.md).
+
 ## Структура
 
 ```
