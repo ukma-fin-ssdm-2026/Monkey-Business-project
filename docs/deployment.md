@@ -1,8 +1,8 @@
 # Розгортання в Azure
 
-Документ описує, як **Tech Interview Board** розгорнуто зараз і як оновлювати розгортання. Стан на 01.11.2026: версія API `0.1.7`, образ зібрано з коміту `4eb3035` (злиття PR #197).
+Документ описує, як **Tech Interview Board** розгорнуто зараз і як оновлювати розгортання. Стан на 07.12.2026: версія API `0.1.8`, образ зібрано з коміту `4a0703e` workflow розгортання.
 
-Цільову архітектуру виробничого середовища (VPS, nginx, моніторинг, резервні копії в S3) описано в [діаграмі розгортання](architecture/uml/deployment-diagram.puml). Поточне розгортання — спрощений варіант на керованих сервісах Azure у межах безкоштовних лімітів.
+Розгортання відповідає [діаграмі розгортання](architecture/uml/deployment-diagram.puml): застосунок працює на керованих сервісах Azure, тому окремого сервера з nginx і Docker Compose немає — TLS, роздачу статики й перезапуск контейнера забезпечує платформа. Із вузлів діаграми ще не розгорнуто заплановане завдання резервного копіювання (його код і образ готові, створення описано в розділі [Резервні копії](#резервні-копії)) і моніторинг (окреме завдання). Функції застосунку з діаграми, яких ще немає в коді, — Service Worker, APScheduler і виклики LLM API.
 
 ## Публічні адреси
 
@@ -29,13 +29,18 @@ flowchart LR
     swa["Azure Static Web Apps, план Free<br/>mb-web: React SPA"]
     api["Azure Container Apps, план Consumption<br/>mb-api: FastAPI + Uvicorn<br/>North Europe"]
     pg[("Azure Database for PostgreSQL<br/>Flexible Server B1ms, PostgreSQL 17<br/>North Europe")]
-    ghcr[("GitHub Container Registry<br/>ghcr.io/punguiin/mb-api")]
+    acr[("Azure Container Registry<br/>mbacrnsydorchuk")]
     mail["Mailtrap, режим sandbox"]
+    job["Container Apps Job mb-backup<br/>щодня: pg_dump + шифрування age"]
+    r2[("Cloudflare R2<br/>бакет mb-db-backups")]
 
     user -.->|"DNS"| dns
     user -->|"HTTPS: статика SPA"| swa
     user -->|"HTTPS: REST + JWT, CORS"| api
-    ghcr -->|"образ контейнера"| api
+    acr -->|"образ контейнера"| api
+    acr -->|"образ контейнера"| job
+    job -->|"SQL 5432, TLS"| pg
+    job -->|"HTTPS: зашифрований дамп"| r2
     api -->|"SQL 5432, TLS"| pg
     api -->|"HTTPS API"| mail
 ```
@@ -50,9 +55,10 @@ flowchart LR
 |---|---|---|---|
 | `mb-pg-nsydorchuk` | Azure Database for PostgreSQL, Flexible Server | North Europe | Burstable `Standard_B1ms`, 32 GiB, PostgreSQL 17, HA вимкнено, автоматичні резервні копії 7 днів, база `interview_board` |
 | `mb-env` | Container Apps Environment | North Europe | план Consumption, журнали не зберігаються (`--logs-destination none`) |
-| `mb-api` | Container App | North Europe | образ `ghcr.io/punguiin/mb-api:4eb3035`, 0.25 vCPU / 0.5 GiB, 0–1 репліка, зовнішній ingress на порт 8000 |
+| `mb-api` | Container App | North Europe | образ `mbacrnsydorchuk.azurecr.io/mb-api:<короткий SHA>` (його оновлює workflow розгортання), 0.25 vCPU / 0.5 GiB, 0–1 репліка, зовнішній ingress на порт 8000 |
 | `mbacrnsydorchuk` | Container Registry | North Europe | рівень Standard, обліковий запис адміністратора вимкнено; образи API, які публікує workflow розгортання |
 | `mb-deploy` | Керована ідентичність (user-assigned) | North Europe | вхід workflow розгортання через OIDC; Contributor на групу, AcrPush на реєстр |
+| `mb-backup` | Container Apps Job | North Europe | за розкладом `30 2 * * *` (UTC), образ `mbacrnsydorchuk.azurecr.io/mb-backup:<короткий SHA>`, 0.25 vCPU / 0.5 GiB. **Станом на 08.12.2026 ще не створено** — див. [Резервні копії](#резервні-копії) |
 | `mb-web` | Static Web App | West Europe (контент роздається глобально) | план Free, домени `www.interviewboard.app` і стандартний `*.azurestaticapps.net` |
 
 PostgreSQL розміщено в North Europe, бо Free Trial не дозволив створити сервер у West Europe (`The location is restricted from performing this operation`). API працює в тому ж регіоні, що й база.
@@ -125,7 +131,7 @@ az provider register --namespace Microsoft.ManagedIdentity
 az identity create -g $RG -n mb-deploy -l northeurope
 az identity federated-credential create -g $RG --identity-name mb-deploy --name github-main \
   --issuer https://token.actions.githubusercontent.com \
-  --subject repo:ukma-fin-ssdm-2026/Monkey-Business-project:ref:refs/heads/main \
+  --subject 'repo:ukma-fin-ssdm-2026@317600202/Monkey-Business-project@1360509309:ref:refs/heads/main' \
   --audiences api://AzureADTokenExchange
 az role assignment create \
   --assignee-object-id $(az identity show -g $RG -n mb-deploy --query principalId -o tsv) \
@@ -135,6 +141,8 @@ az role assignment create \
 az identity show -g $RG -n mb-deploy --query "{AZURE_CLIENT_ID:clientId, AZURE_TENANT_ID:tenantId}" -o table
 az account show --query "{AZURE_SUBSCRIPTION_ID:id}" -o table
 ```
+
+Значення `--subject` має точно збігатися з тим, що надсилає GitHub: для цієї організації воно містить числові ідентифікатори організації й репозиторію (`@317600202`, `@1360509309`). Якщо воно не збігається, вхід завершується помилкою `AADSTS700213`, а в її тексті є очікуване значення.
 
 `b24988ac-…` — ідентифікатор вбудованої ролі Contributor. Останні дві команди виводять значення для секретів.
 
@@ -203,6 +211,104 @@ docker run --rm -v "$PWD/dist:/app/dist:ro" -w /app -e SWA_CLI_DEPLOYMENT_TOKEN 
 - **SWA CLI запускається в контейнері `node:22`**, щоб його вбудований бінарний файл не залежав від бібліотек локальної системи (наприклад, NixOS).
 - **`npx vite build` замість `npm run build`**: так не змінюється відстежуваний `tsconfig.tsbuildinfo`. Перевірку типів (`npm run build`) виконує CI у [`lab08-characterization.yml`](../.github/workflows/lab08-characterization.yml).
 
+## Резервні копії
+
+Вузол «Backup job» діаграми розгортання реалізовано як заплановане завдання Container Apps у тому самому середовищі `mb-env`. Додатково Azure сам зберігає копії сервера БД 7 днів; завдання потрібне, щоб мати зашифровану копію поза Azure (межа довіри TB-5).
+
+**Стан на 08.12.2026:** образ і скрипти є в репозиторії й перевірені локально (`deploy/backup/test-roundtrip.sh`). Саме завдання `mb-backup` в Azure і бакет у Cloudflare R2 ще не створено; після першого успішного запуску результат слід дописати сюди.
+
+**Політика:** копія щодня о 02:30 UTC (RPO 24 год), зберігання 30 днів (правило життєвого циклу в R2), відновлення вручну (орієнтовний RTO — 1 год).
+
+**Як працює** ([`deploy/backup/backup.sh`](../deploy/backup/backup.sh)): `pg_dump` у форматі custom → шифрування [age](https://github.com/FiloSottile/age) відкритим ключем → завантаження `daily/<база>-<UTC-час>.dump.age` через rclone → звірка розміру у сховищі з локальним. Успішний запуск закінчується рядком `BACKUP_OK`. У завданні є лише відкритий ключ: той, хто отримає доступ до Azure чи до бакета, копії не прочитає. Приватний ключ зберігає власник поза Azure і репозиторієм.
+
+Образ `mb-backup` збирає й публікує workflow `deploy-azure.yml` разом з образом API; якщо завдання вже існує, workflow перемикає його на новий образ.
+
+### Створення завдання
+
+1. **Ключ шифрування** (на своєму комп'ютері):
+
+   ```bash
+   age-keygen -o mb-backup.key
+   ```
+
+   Рядок `# public key: age1...` знадобиться нижче. Файл — приватний ключ; без нього копії неможливо розшифрувати.
+
+2. **Cloudflare R2:** створити бакет `mb-db-backups` з розташуванням поза Ірландією (наприклад, Eastern Europe), додати правило життєвого циклу «видаляти об'єкти через 30 днів» і створити API-токен «Object Read & Write» лише для цього бакета. Записати Access Key ID, Secret Access Key та адресу `https://<account-id>.r2.cloudflarestorage.com`.
+
+3. **Образ:** запустити workflow **Deploy to Azure** (`target: api`) і взяти тег образу з підсумку запуску.
+
+4. **Завдання** (Azure Cloud Shell, власник підписки). Пароль БД і секретний ключ R2 вводяться з клавіатури й не потрапляють в історію команд:
+
+   ```bash
+   RG=monkey-business; ACR=mbacrnsydorchuk; JOB=mb-backup
+   TAG=<короткий SHA з підсумку workflow>
+   read -rsp "Пароль адміністратора БД: " PGPASS; echo
+   read -rsp "R2 Secret Access Key: " S3SECRET; echo
+
+   az containerapp job create -g $RG -n $JOB --environment mb-env \
+     --trigger-type Schedule --cron-expression "30 2 * * *" \
+     --replica-timeout 900 --replica-retry-limit 1 --parallelism 1 --replica-completion-count 1 \
+     --image $ACR.azurecr.io/mb-backup:$TAG --cpu 0.25 --memory 0.5Gi \
+     --mi-system-assigned --registry-server $ACR.azurecr.io --registry-identity system \
+     --secrets "pg-password=$PGPASS" "s3-secret=$S3SECRET" \
+     --env-vars PGHOST=mb-pg-nsydorchuk.postgres.database.azure.com PGDATABASE=interview_board \
+       PGUSER=<адмін БД> PGSSLMODE=require PGPASSWORD=secretref:pg-password \
+       BACKUP_AGE_RECIPIENT=<age1...> \
+       BACKUP_S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com \
+       BACKUP_S3_BUCKET=mb-db-backups BACKUP_S3_ACCESS_KEY_ID=<Access Key ID> \
+       BACKUP_S3_SECRET_ACCESS_KEY=secretref:s3-secret
+   unset PGPASS S3SECRET
+   ```
+
+   Завдання завантажує образ через власну системну ідентичність. Якщо перший запуск завершиться помилкою завантаження образу, видати їй роль AcrPull вручну:
+
+   ```bash
+   az role assignment create \
+     --assignee-object-id $(az containerapp job show -g $RG -n $JOB --query identity.principalId -o tsv) \
+     --assignee-principal-type ServicePrincipal \
+     --role 7f951dda-4ed3-4680-a7ca-43fe172d538d --scope $(az acr show -n $ACR --query id -o tsv)
+   ```
+
+5. **Перший запуск і перевірка:**
+
+   ```bash
+   az containerapp job start -g $RG -n $JOB
+   az containerapp job execution list -g $RG -n $JOB \
+     --query "[].{name:name, status:properties.status, start:properties.startTime}" -o table
+   ```
+
+   Статус `Succeeded` означає, що скрипт дійшов до `BACKUP_OK`; у бакеті R2 має з'явитися об'єкт `daily/interview_board-<час>.dump.age`. Журнали середовища не зберігаються, тому вивід запуску видно лише під час виконання: `az containerapp job logs show -g $RG -n $JOB --container $JOB --follow`.
+
+### Відновлення
+
+Відновлення виконується зі свого комп'ютера тим самим образом; приватний ключ нікуди не завантажується. Навчальне відновлення в локальну базу (робочу не зачіпає):
+
+```bash
+docker build -t mb-backup deploy/backup
+docker network create mb-restore
+docker run -d --name mb-restore-db --network mb-restore \
+  -e POSTGRES_PASSWORD=<будь-який> -e POSTGRES_DB=restore_check postgres:17-alpine
+
+# контейнер читає ключ від uid 70, тому потрібна тимчасова копія з правом читання
+install -m 644 mb-backup.key /tmp/mb-backup.key
+docker run --rm --network mb-restore -v /tmp/mb-backup.key:/keys/age.key:ro \
+  -e BACKUP_AGE_IDENTITY_FILE=/keys/age.key \
+  -e PGHOST=mb-restore-db -e PGUSER=postgres -e PGPASSWORD=<той самий> -e PGDATABASE=restore_check \
+  -e BACKUP_S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com -e BACKUP_S3_BUCKET=mb-db-backups \
+  -e BACKUP_S3_ACCESS_KEY_ID=<Access Key ID> -e BACKUP_S3_SECRET_ACCESS_KEY=<Secret Access Key> \
+  mb-backup restore.sh latest
+rm -f /tmp/mb-backup.key
+
+docker exec mb-restore-db psql -U postgres -d restore_check -c "select count(*) from users"
+docker rm -f mb-restore-db && docker network rm mb-restore
+```
+
+Успішне відновлення закінчується рядком `RESTORE_OK`. Замість `latest` можна вказати ключ конкретного об'єкта. Для відновлення робочої бази ті самі змінні `PG*` вказують на `mb-pg-nsydorchuk` (з `PGSSLMODE=require`; IP-адресу свого комп'ютера треба тимчасово додати у firewall сервера), а API на час відновлення зупиняють. `restore.sh` замінює об'єкти цільової бази (`pg_restore --clean --if-exists`).
+
+### Локальна перевірка
+
+[`deploy/backup/test-roundtrip.sh`](../deploy/backup/test-roundtrip.sh) без Azure і Cloudflare піднімає PostgreSQL і підставне S3-сховище (`rclone serve s3`), запускає `backup.sh`, відновлює копію `restore.sh` в окрему базу й перевіряє, що: образ працює не від root; об'єкт у сховищі зашифровано; без відкритого ключа копія не створюється; чужим ключем її не розшифрувати; відновлена таблиця збігається з вихідною (кількість рядків і контрольна сума). Успішний прогін закінчується рядком `BACKUP_ROUNDTRIP_OK`.
+
 ## Журнали та діагностика
 
 ```bash
@@ -239,6 +345,8 @@ az role assignment create --assignee <email>@ukma.edu.ua --role Contributor \
 | Підписка pay-as-you-go | Сама підписка безкоштовна, оплачується лише використання понад безкоштовні обсяги вище. Ліміту витрат немає, тому варто мати бюджет зі сповіщенням (Cost Management → Budgets). |
 | Container Registry | Один реєстр Standard зі 100 GB сховища протягом 12 місяців від створення облікового запису Azure (перевірено на сторінці Free services порталу 07.12.2026); далі оплачується подобово |
 | Керована ідентичність `mb-deploy` | безкоштовно |
+| Завдання `mb-backup` | входить у той самий безкоштовний місячний обсяг Container Apps: один запуск на добу триває близько хвилини |
+| Cloudflare R2 | 10 GB сховища на місяць безкоштовно, вихідний трафік не оплачується |
 | Домен | $0 за перший рік, далі $26.99 на рік |
 
 ## Відомі обмеження
@@ -246,6 +354,8 @@ az role assignment create --assignee <email>@ukma.edu.ua --role Contributor \
 - **Розгортання не запускається саме**: workflow `deploy-azure.yml` треба запустити вручну після злиття в `main`.
 - **Два реєстри образів**: workflow `deploy-azure.yml` публікує в `mbacrnsydorchuk.azurecr.io/mb-api`, а ручні кроки з розділу [Backend](#backend) — у персональний публічний `ghcr.io/punguiin/mb-api`, куди може писати лише його власник.
 - **Mailtrap у режимі sandbox**: листи-запрошення потрапляють у тестову скриньку Mailtrap (`inbox_id=4439163`), а не на реальну пошту ментора.
+- **Резервне копіювання використовує обліковий запис адміністратора БД**: окремої ролі лише для читання (`pg_read_all_data`) не створено. Той самий пароль уже має контейнер API.
+- **Про невдалу резервну копію ніхто не сповіщає**: статус запусків треба переглядати вручну (`az containerapp job execution list`), доки не розгорнуто моніторинг.
 - **Журнали не зберігаються**; моніторинг (Prometheus/Grafana з [ADR-003](architecture/decisions/ADR-003.md)) не розгорнуто.
 - **Сервер БД має публічну адресу**: firewall пропускає всі IP-адреси Azure, а не лише наші ресурси. Захист — пароль і TLS.
 - **Холодний старт**: перший запит після простою відповідає повільніше.
@@ -335,4 +445,5 @@ az role assignment create --assignee <email>@ukma.edu.ua --role Contributor \
   - адреси, CORS і маршрути SPA перевірено HTTP-запитами до розгорнутих сервісів;
   - роботу застосунку (реєстрація, дошка, картка, запрошення ментора через Mailtrap) перевірено вручну в браузері;
   - після переходу на pay-as-you-go 07.12.2026 `/health`, вхід через API і головну сторінку перевірено HTTP-запитами;
-  - workflow `deploy-azure.yml`: YAML розібрано локально, shell-кроки перевірено через `bash -n`, крок розгортання прогнано локально з підставними `docker` і `az`; збірку й публікацію образу на раннері підтвердив перший запуск (ще з реєстром GHCR). Варіант з Azure Container Registry і команди налаштування реєстру робочим запуском ще не перевірено.
+  - workflow `deploy-azure.yml`: YAML розібрано локально, shell-кроки перевірено через `bash -n`, крок розгортання прогнано локально з підставними `docker` і `az`; робочий запуск 07.12.2026 на коміті `4a0703e` завершився успішно: після нього `/openapi.json` віддає версію `0.1.8`, а `Last-Modified` головної сторінки збігається з часом запуску. Додані пізніше кроки образу резервного копіювання перевірено лише локально;
+  - розділ «Резервні копії»: цикл «копія → відновлення» пройдено локально скриптом `deploy/backup/test-roundtrip.sh` (рядок `BACKUP_ROUNDTRIP_OK`). Команди створення завдання Container Apps, його запуск проти керованого PostgreSQL і завантаження в Cloudflare R2 ще не перевірено.

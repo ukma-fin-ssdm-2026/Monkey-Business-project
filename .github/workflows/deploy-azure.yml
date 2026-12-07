@@ -1,10 +1,13 @@
 # Інструмент: Claude Code.
 # Застосування: ручне розгортання в Azure однією кнопкою — збірка образу API й
 # публікація в Azure Container Registry, перемикання Container App mb-api на
-# новий образ, збірка фронтенду й завантаження в Static Web App mb-web.
-# Верифікація: YAML розібрано локально, shell-кроки перевірено через `bash -n`;
-# встановлення SWA CLI без lifecycle-скриптів перевірено локально. Варіант з
-# Azure Container Registry робочим запуском ще не перевірено.
+# новий образ, збірка фронтенду й завантаження в Static Web App mb-web. Разом
+# з API публікується образ резервного копіювання (deploy/backup) і оновлюється
+# заплановане завдання mb-backup, якщо його вже створено.
+# Верифікація: робочий запуск 07.12.2026 на коміті 4a0703e завершився успішно
+# (API і фронтенд оновилися). Додані пізніше кроки образу резервного
+# копіювання перевірено лише локально: `bash -n` і прогін кроку розгортання
+# з підставними `docker` і `az`.
 #
 # Раннери спільні для всіх команд курсу, тому довготривалих облікових даних
 # у секретах немає: вхід в Azure через OIDC (короткоживучий токен, який Azure
@@ -35,6 +38,8 @@ env:
   STATIC_WEB_APP: mb-web
   ACR_NAME: mbacrnsydorchuk
   IMAGE: mbacrnsydorchuk.azurecr.io/mb-api
+  BACKUP_JOB: mb-backup
+  BACKUP_IMAGE: mbacrnsydorchuk.azurecr.io/mb-backup
   API_URL: https://mb-api.calmmeadow-96006ddf.northeurope.azurecontainerapps.io
   WEB_URL: https://www.interviewboard.app
 
@@ -55,9 +60,12 @@ jobs:
       - name: Pick image tag
         run: echo "TAG=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
 
-      - name: Build API image
+      - name: Build API and backup images
         if: env.DEPLOY_API == 'true'
-        run: docker build -t "$IMAGE:$TAG" .
+        run: |
+          set -euo pipefail
+          docker build -t "$IMAGE:$TAG" .
+          docker build -t "$BACKUP_IMAGE:$TAG" deploy/backup
 
       - name: Setup Node
         if: env.DEPLOY_WEB == 'true'
@@ -112,6 +120,7 @@ jobs:
               -e AZURE_CLIENT_ID -e AZURE_TENANT_ID -e AZURE_SUBSCRIPTION_ID \
               -e RESOURCE_GROUP -e CONTAINER_APP -e STATIC_WEB_APP \
               -e ACR_NAME -e IMAGE -e TAG -e DEPLOY_API -e DEPLOY_WEB \
+              -e BACKUP_JOB -e BACKUP_IMAGE \
               mcr.microsoft.com/azure-cli:latest bash -s
           }
 
@@ -134,6 +143,7 @@ jobs:
             printf '%s' "$acr_token" | docker --config "$docker_config" login \
               "$ACR_NAME.azurecr.io" -u 00000000-0000-0000-0000-000000000000 --password-stdin
             docker --config "$docker_config" push "$IMAGE:$TAG"
+            docker --config "$docker_config" push "$BACKUP_IMAGE:$TAG"
           fi
 
           swa_token=$(az_run <<'AZ'
@@ -159,6 +169,17 @@ jobs:
               fi
               sleep 10
             done
+
+            # The scheduled backup job is created once by hand, because its
+            # secrets must not pass through this workflow (docs/deployment.md).
+            # Until it exists, only the image is published.
+            if az containerapp job show -g "$RESOURCE_GROUP" -n "$BACKUP_JOB" --output none 2>/dev/null; then
+              az containerapp job update -g "$RESOURCE_GROUP" -n "$BACKUP_JOB" \
+                --image "$BACKUP_IMAGE:$TAG" --output none
+              echo "Backup job $BACKUP_JOB now uses $BACKUP_IMAGE:$TAG"
+            else
+              echo "Backup job $BACKUP_JOB does not exist yet; image $BACKUP_IMAGE:$TAG is published"
+            fi
           fi
 
           if [ "$DEPLOY_WEB" = "true" ]; then

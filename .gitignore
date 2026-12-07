@@ -33,3 +33,6 @@ htmlcov/
 tmp/
 src/frontend/test-results/
 src/frontend/playwright-report/
+
+# age private keys for database backups must never be committed
+*.key

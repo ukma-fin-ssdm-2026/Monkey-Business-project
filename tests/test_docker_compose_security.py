@@ -3,10 +3,18 @@
 # Застосування: регресійні перевірки секретів, безпечного встановлення залежностей
 # і запуску контейнера API не від root.
 # Верифікація: тести пройшли локально; тест USER падав до зміни Dockerfile.
+#
+# Інструмент: Claude Code — перевірки образу й скрипта резервного копіювання
+# (deploy/backup).
+# Верифікація: тести пройшли локально; тест порядку шифрування падав на
+# навмисно зіпсованій копії backup.sh.
 
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).parents[1]
+DOCKERFILES = ["Dockerfile", "deploy/backup/Dockerfile"]
 
 
 def test_postgres_password_is_external_and_required():
@@ -51,8 +59,9 @@ def test_dependency_installations_require_binary_wheels():
                 assert "--only-binary=:all:" in line, path
 
 
-def test_api_container_runs_as_non_root_user():
-    lines = (ROOT / "Dockerfile").read_text().splitlines()
+@pytest.mark.parametrize("dockerfile", DOCKERFILES)
+def test_container_runs_as_non_root_user(dockerfile):
+    lines = (ROOT / dockerfile).read_text().splitlines()
     instructions = [line.split(maxsplit=1) for line in lines if line[:1].isupper()]
     keywords = [parts[0] for parts in instructions]
     assert "USER" in keywords, "Dockerfile must switch to a non-root USER"
@@ -60,3 +69,32 @@ def test_api_container_runs_as_non_root_user():
     last_user = len(keywords) - 1 - keywords[::-1].index("USER")
     assert last_user < keywords.index("CMD")
     assert instructions[last_user][1].strip() not in {"root", "0", "0:0"}
+
+
+@pytest.mark.parametrize("dockerfile", DOCKERFILES)
+def test_base_images_are_pinned(dockerfile):
+    for line in (ROOT / dockerfile).read_text().splitlines():
+        if line.startswith("FROM "):
+            image = line.split()[1]
+            assert ":" in image and not image.endswith(":latest"), line
+
+
+def test_backup_is_encrypted_before_upload():
+    script = (ROOT / "deploy" / "backup" / "backup.sh").read_text()
+
+    # A failed pg_dump must fail the job instead of uploading a stub.
+    assert "set -o pipefail" in script
+    assert script.index("age --encrypt") < script.index("rclone copyto")
+    # Only the public key may be configured where the job runs.
+    assert "BACKUP_AGE_IDENTITY" not in script
+
+
+def test_backup_secrets_are_required_not_defaulted():
+    script = (ROOT / "deploy" / "backup" / "backup.sh").read_text()
+
+    for name in (
+        "BACKUP_AGE_RECIPIENT",
+        "BACKUP_S3_ACCESS_KEY_ID",
+        "BACKUP_S3_SECRET_ACCESS_KEY",
+    ):
+        assert f': "${{{name}:?' in script, name

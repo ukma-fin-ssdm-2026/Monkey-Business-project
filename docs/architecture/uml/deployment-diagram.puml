@@ -2,6 +2,10 @@
 ' Використання ШІ: Claude Code — генерація PlantUML за component-diagram.puml,
 ' high-level-design.md, traceability-matrix.md (REL-1: Docker, healthcheck) та ADR-001 – ADR-003.
 ' Верифікація: вузли звірено з компонентами системи, рендер перевірено вручну.
+' Оновлення 08.12.2026 (Claude Code): Зону 1 приведено до фактичного розгортання на
+' керованих сервісах Azure (docs/deployment.md) замість VPS з nginx і Docker Compose;
+' додано Backup job як Container Apps Job. Верифікація: вузли звірено з ресурсами
+' з docs/deployment.md, рендер перевірено вручну.
 
 title Tech Interview Board — діаграма розгортання (виробниче середовище)
 
@@ -36,15 +40,18 @@ rectangle "Зона 0 — клієнт (недовірена)" as z0 {
   }
 }
 
-rectangle "Зона 1 — сервер застосунку (VPS, Docker Compose)" as z1 {
-  node "nginx\n(TLS-термінація, статика PWA,\nreverse proxy)" as nginx
-  node "Backend API container\n(FastAPI + Uvicorn, APScheduler,\nhealthcheck + auto-restart)" as be
+rectangle "Зона 1 — застосунок в Azure (керовані сервіси,\nгрупа ресурсів monkey-business)" as z1 {
+  node "Azure Static Web Apps\n(TLS-термінація, статика PWA,\nглобальна роздача)" as swa
+  node "Azure Container Apps\n(ingress: TLS-термінація, CORS)" as aca {
+    node "Backend API container\n(FastAPI + Uvicorn, APScheduler,\nперевірка стану + auto-restart)" as be
+  }
+  node "Azure Container Registry\n(образи Backend API\nта Backup job)" as acr
 
   rectangle "Зона 2 — дані" as z2 {
-    node "PostgreSQL container" as pgn {
+    node "Azure Database for PostgreSQL\n(Flexible Server)" as pgn {
       database "Database" as db
     }
-    node "Backup job\n(cron: pg_dump щодня,\nшифрування дампа)" as bak
+    node "Backup job\n(Container Apps Job, cron:\npg_dump щодня, шифрування дампа)" as bak
   }
 
   node "Моніторинг" as mon {
@@ -57,31 +64,39 @@ rectangle "Зона 1 — сервер застосунку (VPS, Docker Compose
 rectangle "Зона 3 — зовнішні провайдери" as z3 {
   cloud "Email Service\n(SMTP / Email API)" as email
   cloud "Llm API" as llm
-  cloud "Backup Storage\n(S3-сумісне сховище,\nінший регіон)" as bstore
+  cloud "Backup Storage\n(S3-сумісне сховище Cloudflare R2,\nінший регіон)" as bstore
 }
 
-browser -down-> nginx : TB-1: HTTPS 443\n(REST API, статика)
-nginx -down-> be : HTTP 8000\n(внутрішня docker-мережа)
-be -down-> db : TB-2: SQL 5432\n(внутрішня docker-мережа)
+browser -down-> swa : TB-1: HTTPS 443\n(статика)
+browser -down-> aca : TB-1: HTTPS 443\n(REST API)
+be -down-> db : TB-2: SQL 5432 (TLS)
+acr .down.> be : образ
+acr .down.> bak : образ
 
-prom -left-> be : HTTP 8000 /metrics
+prom -left-> be : HTTPS /metrics
 pgx -left-> db : SQL 5432
 prom -down-> pgx : HTTP 9187 /metrics
 graf -up-> prom : HTTP 9090 (PromQL)
 
 be -right-> email : TB-3: SMTP 587 (STARTTLS)\nабо HTTPS Email API
 be -right-> llm : TB-4: HTTPS 443
-bak -left-> db : SQL 5432\n(pg_dump)
+bak -left-> db : SQL 5432 (TLS)\n(pg_dump)
 bak -right-> bstore : TB-5: HTTPS 443\n(зашифрований дамп)
 
-note bottom of mon
-  Порти 9090 і 3000 назовні не публікуються;
-  доступ до Grafana — лише через SSH-тунель.
+note left of mon
+  Моніторинг ще не розгорнуто; де розміщуються
+  його вузли, визначає окреме завдання.
+end note
+
+note bottom of pgn
+  Сервер має публічну адресу: firewall пропускає
+  адреси Azure, з'єднання лише через TLS.
+  Додатково Azure зберігає власні копії 7 днів.
 end note
 
 legend bottom left
   |= Межа довіри (TB) |= Що перетинає |
-  | TB-1 | браузер ↔ сервер (Інтернет) |
+  | TB-1 | браузер ↔ застосунок в Azure (Інтернет) |
   | TB-2 | застосунок ↔ база даних |
   | TB-3 | система ↔ поштовий провайдер |
   | TB-4 | система ↔ LLM-провайдер |
