@@ -25,7 +25,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 ok() { echo "ok: $*"; }
 
 docker build -q -t "$image" "$here" >/dev/null
-[ "$(docker run --rm "$image" id -u)" != 0 ] || fail "backup image runs as root"
+[[ "$(docker run --rm "$image" id -u)" != "0" ]] || fail "backup image runs as root"
 ok "image runs as non-root"
 
 # Throwaway values, generated per run.
@@ -69,7 +69,7 @@ run_job() {
 out=$(run_job -e "BACKUP_AGE_RECIPIENT=$recipient" "$image" 2>&1) || fail "backup failed: $out"
 grep -q '^BACKUP_OK ' <<<"$out" || fail "backup did not report BACKUP_OK: $out"
 object=$(docker exec "$net-s3" sh -c 'ls /work/backups/daily' | head -1)
-[ -n "$object" ] || fail "no object in the bucket"
+[[ -n "$object" ]] || fail "no object in the bucket"
 docker exec "$net-s3" sh -c "head -c 21 /work/backups/daily/$object" | grep -q 'age-encryption.org' \
     || fail "object is not age-encrypted"
 ok "encrypted dump uploaded: $object"
@@ -93,7 +93,7 @@ grep -q '^RESTORE_OK ' <<<"$out" || fail "restore did not report RESTORE_OK: $ou
 
 src=$(psql_db interview_board -c 'select count(*), md5(string_agg(email, chr(44) order by id)) from users')
 dst=$(psql_db restore_check -c 'select count(*), md5(string_agg(email, chr(44) order by id)) from users')
-[ "$src" = "$dst" ] || fail "restored data differs: source $src, restored $dst"
+[[ "$src" == "$dst" ]] || fail "restored data differs: source $src, restored $dst"
 ok "restored table matches the source ($dst)"
 
 echo "BACKUP_ROUNDTRIP_OK"
