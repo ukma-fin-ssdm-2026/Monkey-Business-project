@@ -19,7 +19,7 @@ def image($name): "\($registry)/\($name):\($tag)";
       .image = image("mb-api")
       | del(.resources.ephemeralStorage)
       | .env = ((.env // []) | map(select(.name != "API_LISTEN_PORT" and .name != "METRICS_SCRAPE_TOKEN")))
-        + [env("API_LISTEN_PORT"; "8001"), secret("METRICS_SCRAPE_TOKEN"; "metrics-scrape-token")]
+        + [env("API_LISTEN_PORT"; "8001"), secret("METRICS_SCRAPE_TOKEN"; "metrics-scrape-token")]  # pragma: allowlist secret
       | if .probes == null then . else .probes |= map(
           if .httpGet.port == 8000 then .httpGet.port = 8001
           elif .tcpSocket.port == 8000 then .tcpSocket.port = 8001
@@ -49,12 +49,12 @@ def image($name): "\($registry)/\($name):\($tag)";
         env("GF_SERVER_SERVE_FROM_SUB_PATH"; "true"),
         env("GF_SECURITY_COOKIE_SECURE"; "true"),
         env("GF_SECURITY_ADMIN_USER"; "admin"),
-        secret("GF_SECURITY_ADMIN_PASSWORD"; "grafana-admin-password"),
+        secret("GF_SECURITY_ADMIN_PASSWORD"; "grafana-admin-password"),  # pragma: allowlist secret
         env("GF_AUTH_BASIC_ENABLED"; "true"),
         env("GF_AUTH_DISABLE_LOGIN_FORM"; "false")
       ]
     }
   ]
 | .volumes = ((.volumes // []) | map(select(.name != "metrics-token")))
-  + [{name: "metrics-token", storageType: "Secret", secrets: [{secretRef: "metrics-scrape-token", path: "metrics_scrape_token"}]}]
+  + [{name: "metrics-token", storageType: "Secret", secrets: [{secretRef: "metrics-scrape-token", path: "metrics_scrape_token"}]}]  # pragma: allowlist secret
 | {properties: {template: .}}
