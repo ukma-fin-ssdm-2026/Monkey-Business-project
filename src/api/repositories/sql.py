@@ -28,6 +28,8 @@ API проти PostgreSQL у Docker Compose.
 (SQLite в пам'яті), міграція 0006.
 Claude Code — таблиця card_moves і SqlCardMoveRepository (історія переміщень
 карток, US-006). Верифікація: tests/test_card_moves.py, міграція 0007.
+Claude Code — таблиці support_tickets і ticket_messages та їх репозиторії
+(FR-025). Верифікація: tests/test_support.py, міграція 0009.
 
 Використання ШІ: GitHub Copilot — додано фільтрацію карток за включним UTC
 діапазоном створення та індекс для аналітичної когорти (FR-019–FR-021).
@@ -80,6 +82,8 @@ from ..domain import (
     DueReminder,
     ReminderLog,
     Stage,
+    SupportTicket,
+    TicketMessage,
     User,
 )
 from .base import Repositories
@@ -256,6 +260,32 @@ class CardMoveRow(Base):
         ForeignKey("users.id", ondelete="SET NULL")
     )
     moved_at: Mapped[datetime]
+
+
+class SupportTicketRow(Base):
+    __tablename__ = "support_tickets"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    author_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    subject: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(
+        _enum("ticket_status", "open", "in_progress", "closed"), index=True
+    )
+    created_at: Mapped[datetime]
+
+
+class TicketMessageRow(Base):
+    __tablename__ = "ticket_messages"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    ticket_id: Mapped[UUID] = mapped_column(
+        ForeignKey("support_tickets.id", ondelete="CASCADE"), index=True
+    )
+    sender_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    content: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime]
 
 
 class ReminderLogRow(Base):
@@ -609,6 +639,37 @@ class SqlCardMoveRepository(_SqlRepository[CardMoveRecord]):
         return [self._to_entity(row) for row in rows]
 
 
+class SqlSupportTicketRepository(_SqlRepository[SupportTicket]):
+    row_type = SupportTicketRow
+    entity_type = SupportTicket
+
+    def list(
+        self, author_id: Optional[UUID], status: Optional[str]
+    ) -> list[SupportTicket]:
+        query = select(SupportTicketRow)
+        if author_id is not None:
+            query = query.where(SupportTicketRow.author_id == author_id)
+        if status is not None:
+            query = query.where(SupportTicketRow.status == status)
+        rows = self._session.scalars(
+            query.order_by(SupportTicketRow.created_at.desc(), SupportTicketRow.id)
+        )
+        return [self._to_entity(row) for row in rows]
+
+
+class SqlTicketMessageRepository(_SqlRepository[TicketMessage]):
+    row_type = TicketMessageRow
+    entity_type = TicketMessage
+
+    def list_for_ticket(self, ticket_id: UUID) -> list[TicketMessage]:
+        rows = self._session.scalars(
+            select(TicketMessageRow)
+            .where(TicketMessageRow.ticket_id == ticket_id)
+            .order_by(TicketMessageRow.created_at, TicketMessageRow.id)
+        )
+        return [self._to_entity(row) for row in rows]
+
+
 class SqlReminderRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -677,4 +738,6 @@ def build_repositories(session: Session) -> Repositories:
         comments=SqlCommentRepository(session),
         reminders=SqlReminderRepository(session),
         card_moves=SqlCardMoveRepository(session),
+        support_tickets=SqlSupportTicketRepository(session),
+        ticket_messages=SqlTicketMessageRepository(session),
     )

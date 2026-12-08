@@ -9,6 +9,8 @@
 Верифікація: Згенерував OpenAPI та перевірив наявність обох нових операцій;
 API-тести перевірили їхню доступність та авторизацію.
 
+Використання ШІ: Claude Code — підключення роутера звернень у підтримку (FR-025).
+
 Використання ШІ: Claude Code — запуск і зупинка планувальника нагадувань
 у lifespan (FR-016, REL-3). Верифікація: tests/test_reminders.py.
 
@@ -41,6 +43,7 @@ from .routers import (
     default_stages,
     mentors,
     stages,
+    support,
 )
 
 SPEC_PATH = (
@@ -117,6 +120,7 @@ app.include_router(mentors.invitations_router, prefix=API_PREFIX)
 app.include_router(auth.router, prefix=API_PREFIX)
 app.include_router(default_stages.router, prefix=API_PREFIX)
 app.include_router(admin_users.router, prefix=API_PREFIX)
+app.include_router(support.router, prefix=API_PREFIX)
 
 
 @app.get(

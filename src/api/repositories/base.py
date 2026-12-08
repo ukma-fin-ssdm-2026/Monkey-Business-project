@@ -17,6 +17,7 @@
 Claude Code — протокол ReminderRepository для нагадувань (FR-016);
 верифікація: tests/test_reminder_repository.py.
 Claude Code — протокол CardMoveRepository для історії переміщень (US-006).
+Claude Code — протоколи SupportTicketRepository і TicketMessageRepository (FR-025).
 Використання ШІ: GitHub Copilot — додано контракт запиту карток за дошкою й
 діапазоном `created_at` для аналітичної когорти (FR-019–FR-021).
 Верифікація: Звірив сигнатуру `list_created_between` з SQL-реалізацією та
@@ -46,6 +47,8 @@ from ..domain import (
     DueReminder,
     ReminderLog,
     Stage,
+    SupportTicket,
+    TicketMessage,
     User,
 )
 
@@ -146,6 +149,20 @@ class CardMoveRepository(Protocol):
     def list_for_board(self, board_id: UUID) -> list[CardMoveRecord]: ...
 
 
+class SupportTicketRepository(Repository[SupportTicket], Protocol):
+    def list(
+        self, author_id: Optional[UUID], status: Optional[str]
+    ) -> list[SupportTicket]:
+        """Звернення від нових до старих; фільтри необов'язкові."""
+        ...
+
+
+class TicketMessageRepository(Protocol):
+    def add(self, message: TicketMessage) -> TicketMessage: ...
+
+    def list_for_ticket(self, ticket_id: UUID) -> list[TicketMessage]: ...
+
+
 class ReminderRepository(Protocol):
     def list_due(self, now: datetime, window: timedelta) -> list[DueReminder]: ...
 
@@ -169,3 +186,5 @@ class Repositories:
     default_stages: Optional[DefaultStageRepository] = None
     reminders: Optional[ReminderRepository] = None
     card_moves: Optional[CardMoveRepository] = None
+    support_tickets: Optional[SupportTicketRepository] = None
+    ticket_messages: Optional[TicketMessageRepository] = None
