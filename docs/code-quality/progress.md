@@ -201,7 +201,8 @@ docker compose exec db psql -U interview_board -d interview_board \
 - Нагадування про дедлайни (FR-016, FR-018): листи за 24 години до дедлайну надсилає планувальник APScheduler (таблиця `reminder_log`, див. `src/api/README.md`), in-app — банер на дошці; на Azure потрібні `REMINDERS_ENABLED=true` і щонайменше одна репліка.
 - Адміністрування: список користувачів із блокуванням і розблокуванням (FR-023; `GET /v1/admin/users`, `PATCH /v1/admin/users/{user_id}`, сторінка `/admin/users`), першого адміністратора створює CLI [`create_admin.py`](../../src/api/create_admin.py); стандартний набір етапів (FR-024; `GET` і `PUT /v1/admin/default-stages`, сторінка `/admin/default-stages`, таблиця `default_stages`).
 - Історія переміщень карток (US-006): кожне переміщення записується в `card_moves` ([`cards.py`](../../src/api/routers/cards.py), [`test_card_moves.py`](../../tests/test_card_moves.py)); аналітика на її основі ще не побудована.
-- Ще не реалізовано: аналітика (FR-019–FR-021), AI-асистент (FR-022; джерело нотатки `ai` уже є), звернення в підтримку (FR-025).
+- Звернення в підтримку (FR-025, PERF-3): кандидат або ментор надсилає звернення на сторінці «Підтримка» (`/support`), адміністратор відповідає й змінює статус на сторінці «Звернення» (`/admin/support`), яка оновлює список кожні 3 с; API `/v1/support/tickets`, таблиці `support_tickets` і `ticket_messages` (міграція `0009`).
+- Ще не реалізовано: AI-асистент (FR-022; джерело нотатки `ai` уже є).
 
 ---
 

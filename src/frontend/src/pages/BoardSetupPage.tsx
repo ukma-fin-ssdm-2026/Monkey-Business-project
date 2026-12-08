@@ -5,6 +5,7 @@
  * ввід board_id показується лише адміністратору.
  * Верифікація: Перевірено типи й білд; регулярний вираз UUID перевірено
  * вручну на прикладі з документації (3fa85f64-5717-4562-b3fc-2c963f66afa6).
+ * Використання ШІ: Claude Code — посилання на сторінку підтримки (FR-025).
  */
 
 import { FormEvent, useEffect, useState } from "react";
@@ -115,6 +116,9 @@ export function BoardSetupPage() {
             </button>
           </form>
         )}
+        <button type="button" className="link-button" onClick={() => navigate("/support")}>
+          Підтримка
+        </button>
         <button type="button" className="link-button" onClick={logout}>
           Вийти з акаунту
         </button>

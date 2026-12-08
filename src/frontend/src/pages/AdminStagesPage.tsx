@@ -7,6 +7,7 @@
  * Використання ШІ: Copilot — додано перехід між адмінськими сторінками FR-023.
  * Верифікація: На сторінці етапів натиснув «Користувачі», а потім
  * «Стандартні етапи» й перевірив перехід в обидва боки.
+ * Використання ШІ: Claude Code — кнопка переходу до звернень (FR-025).
  */
 
 import { useEffect, useState } from "react";
@@ -70,6 +71,9 @@ export function AdminStagesPage() {
       <header className="board-topbar">
         <h1>Стандартні етапи</h1>
         <div className="board-topbar-actions">
+          <button className="secondary" type="button" onClick={() => navigate("/admin/support")}>
+            Звернення
+          </button>
           <button className="secondary" type="button" onClick={() => navigate("/admin/users")}>
             Користувачі
           </button>

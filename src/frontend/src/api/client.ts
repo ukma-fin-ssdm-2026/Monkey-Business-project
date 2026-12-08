@@ -14,6 +14,8 @@
  * параметрами board_id, from_date та to_date (FR-019–FR-021).
  * Верифікація: У вкладці Network звірив шлях запиту, обидві дати й отриманий
  * JSON із відповіддю endpoint аналітики.
+ * Використання ШІ: Claude Code — типізовані виклики звернень у підтримку (FR-025).
+ * Верифікація: tests/support.test.tsx, перевірка типів (tsc).
  */
 
 import type {
@@ -42,6 +44,12 @@ import type {
   StageCreate,
   StageOut,
   StageUpdate,
+  SupportTicketCreate,
+  SupportTicketDetail,
+  SupportTicketOut,
+  SupportTicketStatusUpdate,
+  TicketMessageCreate,
+  TicketStatus,
   DefaultStageOut,
   DefaultStageReplace,
   TokenResponse,
@@ -239,6 +247,25 @@ export const api = {
     ),
   updateAdminUserStatus: (userId: string, payload: UserStatusUpdate) =>
     request<UserOut>("PATCH", `/v1/admin/users/${userId}`, payload),
+
+  // --- support (FR-025) ---
+  listSupportTickets: (status?: TicketStatus) =>
+    request<SupportTicketOut[]>(
+      "GET",
+      `/v1/support/tickets${status ? `?status=${status}` : ""}`,
+    ),
+  createSupportTicket: (payload: SupportTicketCreate) =>
+    request<SupportTicketDetail>("POST", "/v1/support/tickets", payload),
+  getSupportTicket: (ticketId: string) =>
+    request<SupportTicketDetail>("GET", `/v1/support/tickets/${ticketId}`),
+  addSupportMessage: (ticketId: string, payload: TicketMessageCreate) =>
+    request<SupportTicketDetail>(
+      "POST",
+      `/v1/support/tickets/${ticketId}/messages`,
+      payload,
+    ),
+  updateSupportTicketStatus: (ticketId: string, payload: SupportTicketStatusUpdate) =>
+    request<SupportTicketDetail>("PATCH", `/v1/support/tickets/${ticketId}`, payload),
 
   // --- cards ---
   listCards: (boardId: string, limit = 100, offset = 0, status?: CardOut["status"]) =>

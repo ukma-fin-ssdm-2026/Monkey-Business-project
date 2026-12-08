@@ -7,6 +7,7 @@
  * обмежують його на бекенді (auth.py).
  * Використання ШІ: GitHub Copilot — адмінська навігація до стандартних етапів;
  * кнопки дошки й менторів для адміна приховано.
+ * Використання ШІ: Claude Code — кнопка «Підтримка» (FR-025).
  * Використання ШІ: Claude Code — банер «Дедлайн менш ніж за 24 години»
  * (FR-016); верифікація: tests/reminders.test.tsx, перевірка типів.
  * Верифікація: Вручну увійшов як адмін, перевірив відкриття налаштувань і
@@ -255,6 +256,11 @@ export function BoardPage() {
               onClick={() => navigate("/analytics")}
             >
               Аналітика
+            </button>
+          )}
+          {user?.role !== "admin" && (
+            <button className="secondary" onClick={() => navigate("/support")}>
+              Підтримка
             </button>
           )}
           {user?.role !== "admin" && (

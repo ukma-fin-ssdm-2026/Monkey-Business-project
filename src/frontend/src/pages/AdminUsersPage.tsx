@@ -4,6 +4,7 @@
  * блокування/розблокування для адміністратора.
  * Верифікація: Увійшов як адмін, переглянув список і пагінацію, заблокував
  * та розблокував тестовий акаунт і звірив зміну статусу в таблиці.
+ * Використання ШІ: Claude Code — кнопка переходу до звернень (FR-025).
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -72,6 +73,9 @@ export function AdminUsersPage() {
       <header className="board-topbar">
         <h1>Користувачі</h1>
         <div className="board-topbar-actions">
+          <button className="secondary" type="button" onClick={() => navigate("/admin/support")}>
+            Звернення
+          </button>
           <button className="secondary" type="button" onClick={() => navigate("/admin/default-stages")}>
             Стандартні етапи
           </button>

@@ -8,6 +8,8 @@
 про дедлайн (FR-016). Верифікація: тести tests/test_reminder_repository.py.
 Claude Code — CardMoveRecord для історії переміщень карток (US-006);
 верифікація: tests/test_card_moves.py.
+Claude Code — SupportTicket і TicketMessage для звернень у підтримку (FR-025);
+верифікація: tests/test_support.py.
 
 Доменні сутності — прості dataclass без залежності від бази даних чи ORM.
 Роутери та автентифікація працюють лише з ними, тому заміна сховища не
@@ -165,3 +167,29 @@ class CardMoveRecord:
     moved_by: Optional[UUID] = None
     id: UUID = field(default_factory=uuid4)
     moved_at: datetime = field(default_factory=utcnow)
+
+
+@dataclass(kw_only=True)
+class SupportTicket:
+    """Звернення в підтримку (FR-025, US-001).
+
+    Статуси: open («Відкрите»), in_progress («В роботі»), closed («Закрите»).
+    Текст звернення зберігається першим повідомленням у ticket_messages.
+    """
+
+    author_id: UUID
+    subject: str
+    status: str = "open"
+    id: UUID = field(default_factory=uuid4)
+    created_at: datetime = field(default_factory=utcnow)
+
+
+@dataclass(kw_only=True)
+class TicketMessage:
+    """Повідомлення в листуванні звернення: від автора або адміністратора."""
+
+    ticket_id: UUID
+    sender_id: UUID
+    content: str
+    id: UUID = field(default_factory=uuid4)
+    created_at: datetime = field(default_factory=utcnow)

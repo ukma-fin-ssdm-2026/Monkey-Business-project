@@ -728,3 +728,96 @@ class CommentOut(BaseModel):
     created_at: datetime = Field(..., description="Дата і час створення коментаря")
 
     model_config = {"from_attributes": True}
+
+
+# Інструмент: Claude Code
+# Застосування: Схеми звернень у підтримку (FR-025, US-001).
+# Верифікація: tests/test_support.py (валідація порожніх полів і відповіді API).
+
+
+class TicketStatus(str, Enum):
+    open = "open"
+    in_progress = "in_progress"
+    closed = "closed"
+
+
+def _not_blank(value: str, field_name: str) -> str:
+    if not value.strip():
+        raise ValueError(f"{field_name} не може бути порожнім")
+    return value.strip()
+
+
+class SupportTicketCreate(BaseModel):
+    subject: str = Field(
+        ...,
+        min_length=1,
+        max_length=200,
+        description="Тема звернення (1–200 символів)",
+        examples=["Не приходить лист-запрошення ментору"],
+    )
+    message: str = Field(
+        ...,
+        min_length=1,
+        max_length=5000,
+        description="Текст звернення (1–5000 символів)",
+        examples=["Запросив ментора 10 хвилин тому, лист так і не прийшов."],
+    )
+
+    @field_validator("subject")
+    @classmethod
+    def subject_not_blank(cls, value: str) -> str:
+        return _not_blank(value, "тема звернення")
+
+    @field_validator("message")
+    @classmethod
+    def message_not_blank(cls, value: str) -> str:
+        return _not_blank(value, "текст звернення")
+
+
+class TicketMessageCreate(BaseModel):
+    content: str = Field(
+        ...,
+        min_length=1,
+        max_length=5000,
+        description="Текст повідомлення (1–5000 символів)",
+        examples=["Перевірили: лист потрапив у спам, додайте адресу в контакти."],
+    )
+
+    @field_validator("content")
+    @classmethod
+    def content_not_blank(cls, value: str) -> str:
+        return _not_blank(value, "текст повідомлення")
+
+
+class SupportTicketStatusUpdate(BaseModel):
+    status: TicketStatus = Field(..., description="Новий статус звернення")
+
+
+class TicketMessageOut(BaseModel):
+    id: UUID = Field(..., description="Ідентифікатор повідомлення")
+    ticket_id: UUID = Field(
+        ..., description="Звернення, до якого належить повідомлення"
+    )
+    sender_id: UUID = Field(..., description="Автор повідомлення")
+    sender_email: str = Field(..., description="Email автора повідомлення")
+    sender_role: Optional[UserRole] = Field(
+        default=None, description="Роль автора: користувач або адміністратор"
+    )
+    content: str = Field(..., description="Текст повідомлення")
+    created_at: datetime = Field(..., description="Дата і час надсилання")
+
+
+class SupportTicketOut(BaseModel):
+    id: UUID = Field(..., description="Ідентифікатор звернення")
+    author_id: UUID = Field(..., description="Автор звернення")
+    author_email: str = Field(..., description="Email автора звернення")
+    subject: str = Field(..., description="Тема звернення")
+    status: TicketStatus = Field(..., description="Поточний статус звернення")
+    created_at: datetime = Field(..., description="Дата і час створення")
+
+
+class SupportTicketDetail(SupportTicketOut):
+    messages: list[TicketMessageOut] = Field(
+        default_factory=list,
+        description="Листування в хронологічному порядку; перше — текст звернення",
+    )

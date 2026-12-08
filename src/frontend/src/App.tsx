@@ -15,6 +15,9 @@
  * для кандидатів (FR-019–FR-021).
  * Верифікація: Увійшов під кандидатом і ментором та звірив, що маршрут
  * аналітики відкривається лише кандидату.
+ * Використання ШІ: Claude Code — маршрути /support (кандидат, ментор) і
+ * /admin/support (адміністратор) для звернень у підтримку (FR-025).
+ * Верифікація: перевірка типів (tsc) і tests/support.test.tsx.
  */
 
 import { Navigate, Route, Routes } from "react-router-dom";
@@ -28,6 +31,8 @@ import { InvitationPage } from "./pages/InvitationPage";
 import { AdminStagesPage } from "./pages/AdminStagesPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { AnalyticsPage } from "./pages/AnalyticsPage";
+import { SupportPage } from "./pages/SupportPage";
+import { AdminSupportPage } from "./pages/AdminSupportPage";
 
 export default function App() {
   return (
@@ -46,6 +51,7 @@ export default function App() {
         >
           <Route path="/board/setup" element={<BoardSetupPage />} />
           <Route path="/board" element={<BoardPage />} />
+          <Route path="/support" element={<SupportPage />} />
         </Route>
         <Route
           element={
@@ -67,6 +73,7 @@ export default function App() {
         >
           <Route path="/admin/default-stages" element={<AdminStagesPage />} />
           <Route path="/admin/users" element={<AdminUsersPage />} />
+          <Route path="/admin/support" element={<AdminSupportPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/board" replace />} />
       </Routes>

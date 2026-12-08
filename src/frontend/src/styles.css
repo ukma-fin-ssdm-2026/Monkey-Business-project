@@ -1079,3 +1079,153 @@ button.danger-text:hover {
   cursor: pointer;
   font: inherit;
 }
+
+/* Використання ШІ: Claude Code — стилі звернень у підтримку (FR-025). */
+.support-content {
+  max-width: 900px;
+}
+
+.support-form,
+.ticket-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.support-form label,
+.ticket-reply label,
+.support-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.support-filter {
+  max-width: 220px;
+}
+
+.ticket-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ticket-list-item {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+  background: #fff;
+  color: inherit;
+  border: 1px solid #dfe1e6;
+}
+
+.ticket-list-item.is-selected,
+.ticket-row.is-selected {
+  background: #eef4ff;
+}
+
+.ticket-row {
+  cursor: pointer;
+}
+
+.ticket-subject {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ticket-date,
+.ticket-message-meta {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.ticket-status {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ticket-status-open {
+  background: #fff4e5;
+  color: #974f0c;
+}
+
+.ticket-status-in_progress {
+  background: #e9f2ff;
+  color: #0055cc;
+}
+
+.ticket-status-closed {
+  background: #f1f2f4;
+  color: #44546f;
+}
+
+.ticket-thread {
+  border: 1px solid #dfe1e6;
+  border-radius: 8px;
+  padding: 14px;
+  background: #fff;
+}
+
+.ticket-thread-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.ticket-thread-header h2 {
+  margin: 0;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.ticket-messages {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ticket-message {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #f7f8f9;
+}
+
+.ticket-message.from-admin {
+  background: #e9f2ff;
+}
+
+.ticket-message p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ticket-closed-note {
+  color: var(--text-muted);
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .ticket-list-item {
+    grid-template-columns: 1fr auto;
+  }
+
+  .ticket-date {
+    display: none;
+  }
+}

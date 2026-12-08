@@ -269,3 +269,41 @@ export interface CommentOut {
   created_at: string;
 }
 
+// --- support (FR-025) ---
+export type TicketStatus = "open" | "in_progress" | "closed";
+
+export interface SupportTicketCreate {
+  subject: string;
+  message: string;
+}
+
+export interface TicketMessageCreate {
+  content: string;
+}
+
+export interface SupportTicketStatusUpdate {
+  status: TicketStatus;
+}
+
+export interface TicketMessageOut {
+  id: string;
+  ticket_id: string;
+  sender_id: string;
+  sender_email: string;
+  sender_role: UserRole | null;
+  content: string;
+  created_at: string;
+}
+
+export interface SupportTicketOut {
+  id: string;
+  author_id: string;
+  author_email: string;
+  subject: string;
+  status: TicketStatus;
+  created_at: string;
+}
+
+export interface SupportTicketDetail extends SupportTicketOut {
+  messages: TicketMessageOut[];
+}
