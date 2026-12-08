@@ -12,6 +12,10 @@
 Кожна помилка повертається за єдиним каркасом (ErrorResponse зі schemas.py):
 код, людиночитане повідомлення, деталі по полях, request_id, посилання на docs.
 Це прибирає типовий антипатерн "різні формати помилок у різних кінцевих точках".
+Використання ШІ: Copilot — додано можливість задавати окремий опис 401 у
+OpenAPI для захищених маршрутів.
+Верифікація: У згенерованому OpenAPI перевірив, що для списку користувачів
+відсутній Bearer-токен описаний як потреба автентифікуватися.
 """
 
 from __future__ import annotations
@@ -159,12 +163,13 @@ def _error_response(
 def auth_error_responses(
     *,
     unauthorized: str = "Невірний email або пароль",
+    unauthorized_description: str = "Невірні облікові дані",
     conflict: str | None = None,
     forbidden: str | None = None,
 ) -> dict:
     responses = {
         401: _error_response(
-            "Невірні облікові дані",
+            unauthorized_description,
             "UNAUTHORIZED",
             unauthorized,
             "#error-handling",

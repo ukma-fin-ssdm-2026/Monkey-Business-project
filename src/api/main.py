@@ -4,6 +4,10 @@
 налаштування автогенерації OpenAPI YAML через lifespan.
 Верифікація: Перевірено вручну локальним запуском сервера,
 підключення роутерів узгоджено командою.
+Використання ШІ: Copilot — зареєстровано адмінський роутер керування
+користувачами FR-023 у FastAPI.
+Верифікація: Згенерував OpenAPI та перевірив наявність обох нових операцій;
+API-тести перевірили їхню доступність та авторизацію.
 
 Використання ШІ: Claude Code — запуск і зупинка планувальника нагадувань
 у lifespan (FR-016, REL-3). Верифікація: tests/test_reminders.py.
@@ -27,6 +31,7 @@ from .routers import (
     card_notes,
     cards,
     comments,
+    admin_users,
     default_stages,
     mentors,
     stages,
@@ -104,6 +109,7 @@ app.include_router(mentors.mentors_router, prefix=API_PREFIX)
 app.include_router(mentors.invitations_router, prefix=API_PREFIX)
 app.include_router(auth.router, prefix=API_PREFIX)
 app.include_router(default_stages.router, prefix=API_PREFIX)
+app.include_router(admin_users.router, prefix=API_PREFIX)
 
 
 @app.get(

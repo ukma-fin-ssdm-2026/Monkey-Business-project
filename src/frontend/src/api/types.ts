@@ -6,6 +6,10 @@
  * Верифікація: Звірено вручну поле за полем з усіма Pydantic-схемами
  * schemas.py; коректність підтверджено компіляцією (`tsc -b`) та
  * продакшн-білдом (`vite build`) без помилок типів.
+ * Використання ШІ: Copilot — додано типи пагінованого списку та зміни статусу
+ * користувачів FR-023.
+ * Верифікація: В адмінській таблиці звірив email, роль, дату та статус
+ * користувачів із відповіддю API й перевірив, що дія відповідає статусу.
  */
 
 export type UserRole = "candidate" | "mentor" | "admin";
@@ -21,6 +25,19 @@ export interface UserOut {
   id: string;
   email: string;
   role: UserRole;
+  is_active: boolean;
+}
+
+export interface AdminUserOut extends UserOut {
+  created_at: string;
+}
+
+export interface AdminUserListResponse {
+  items: AdminUserOut[];
+  pagination: PaginationMeta;
+}
+
+export interface UserStatusUpdate {
   is_active: boolean;
 }
 

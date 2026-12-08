@@ -4,6 +4,10 @@
 та опис таблиць за моделлю даних.
 Верифікація: Схему звірено з data-model.md; CRUD-операції перевірено через
 API проти PostgreSQL у Docker Compose.
+Використання ШІ: Copilot — додано SQL-запит пагінованого списку користувачів
+з детермінованим сортуванням для FR-023.
+Верифікація: Через адмінський список у Swagger UI перевірив порядок email,
+перехід до наступної сторінки та правильну загальну кількість користувачів.
 
 Реалізація репозиторіїв на SQLAlchemy.
 
@@ -284,6 +288,16 @@ class SqlUserRepository(_SqlRepository[User]):
     def get_by_email(self, email: str) -> Optional[User]:
         row = self._session.scalar(select(UserRow).where(UserRow.email == email))
         return None if row is None else self._to_entity(row)
+
+    def list_users(self, *, limit: int, offset: int) -> tuple[list[User], int]:
+        rows = self._session.scalars(
+            select(UserRow)
+            .order_by(UserRow.email, UserRow.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        total = self._session.scalar(select(func.count()).select_from(UserRow)) or 0
+        return [self._to_entity(row) for row in rows], total
 
     def get_for_update(self, user_id: UUID) -> Optional[User]:
         # Serialize activation across invitations for the same account.

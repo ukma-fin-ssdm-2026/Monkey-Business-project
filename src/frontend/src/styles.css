@@ -220,6 +220,59 @@ label {
   gap: 8px;
 }
 
+/* Використання ШІ: Copilot — стилі таблиці адмінського списку FR-023.
+   Верифікація: Переглянув сторінку на широкому й вузькому екранах та
+   перевірив, що таблиця не ламає макет і прокручується горизонтально. */
+.admin-users-content {
+  max-width: 1100px;
+}
+
+.admin-user-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.admin-user-table {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.admin-user-table th,
+.admin-user-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.admin-user-table th {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.admin-user-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.admin-user-status {
+  font-weight: 600;
+}
+
+.admin-user-status.is-blocked {
+  color: var(--danger);
+}
+
+.admin-user-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 /* --- board layout --- */
 
 .board-page {
