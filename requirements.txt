@@ -11,3 +11,4 @@ psycopg[binary]>=3.2
 alembic>=1.14
 mailtrap
 requests
+prometheus-client>=0.23.1

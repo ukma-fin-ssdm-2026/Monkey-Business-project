@@ -1,0 +1,16 @@
+# Інструмент: Codex
+# Застосування: Автоматичне підключення джерела даних Prometheus у Grafana.
+# Верифікація: Запити до Prometheus через Grafana повернули три показники FR-026.
+
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: interview-board-prometheus
+    type: prometheus
+    access: proxy
+    url: $PROMETHEUS_URL
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: 60s

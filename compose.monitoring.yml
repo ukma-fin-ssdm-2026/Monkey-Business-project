@@ -1,0 +1,45 @@
+# Інструмент: Codex
+# Застосування: Підключення Prometheus і Grafana до локального API для FR-026.
+# Верифікація: У Docker Compose запущено чотири сервіси й перевірено оновлення
+# трьох показників у Grafana після змін у PostgreSQL.
+
+services:
+  api:
+    environment:
+      METRICS_SCRAPE_TOKEN: ${METRICS_SCRAPE_TOKEN:?METRICS_SCRAPE_TOKEN must be set}
+
+  prometheus:
+    build: ./monitoring/prometheus
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    secrets:
+      - metrics_scrape_token
+    volumes:
+      - prometheus_data:/prometheus
+    networks:
+      - backend
+
+  grafana:
+    build: ./monitoring/grafana
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD must be set}
+      PROMETHEUS_URL: http://prometheus:9090
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - backend
+
+secrets:
+  metrics_scrape_token:
+    environment: METRICS_SCRAPE_TOKEN
+
+volumes:
+  prometheus_data:
+  grafana_data:

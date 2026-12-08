@@ -1,0 +1,11 @@
+# Інструмент: Codex
+# Застосування: Автоматичне завантаження дашборда статистики FR-026 у Grafana.
+# Верифікація: Після запуску дашборд завантажився і містив три панелі з підсумками.
+
+apiVersion: 1
+
+providers:
+  - name: Interview Board
+    type: file
+    options:
+      path: /var/lib/grafana-dashboards

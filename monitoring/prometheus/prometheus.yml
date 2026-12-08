@@ -1,0 +1,18 @@
+# Інструмент: Codex
+# Застосування: Опитування /metrics щохвилини зі службовим Bearer-токеном.
+# Верифікація: У Docker Compose ціль мала статус up, а Prometheus отримав
+# поточні значення трьох показників FR-026.
+
+global:
+  scrape_interval: 60s
+  scrape_timeout: 15s
+
+scrape_configs:
+  - job_name: interview-board
+    scheme: __API_SCHEME__
+    metrics_path: /metrics
+    follow_redirects: false
+    authorization:
+      credentials_file: /run/secrets/metrics_scrape_token
+    static_configs:
+      - targets: ["__API_HOST__"]

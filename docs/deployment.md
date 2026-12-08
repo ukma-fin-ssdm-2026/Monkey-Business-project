@@ -309,6 +309,54 @@ docker rm -f mb-restore-db && docker network rm mb-restore
 
 [`deploy/backup/test-roundtrip.sh`](../deploy/backup/test-roundtrip.sh) без Azure і Cloudflare піднімає PostgreSQL і підставне S3-сховище (`rclone serve s3`), запускає `backup.sh`, відновлює копію `restore.sh` в окрему базу й перевіряє, що: образ працює не від root; об'єкт у сховищі зашифровано; без відкритого ключа копія не створюється; чужим ключем її не розшифрувати; відновлена таблиця збігається з вихідною (кількість рядків і контрольна сума). Успішний прогін закінчується рядком `BACKUP_ROUNDTRIP_OK`.
 
+## Статистика використання (FR-026)
+
+API, Prometheus, Grafana й NGINX працюють в одній репліці чинного `mb-api`. Публічний HTTPS-вхід зберігає порт `8000` і адресу API. NGINX спрямовує `/grafana/` до Grafana на `127.0.0.1:3000`, а решту шляхів — до FastAPI на `127.0.0.1:8001`. Grafana звертається до Prometheus на `127.0.0.1:9090`. [Локальний запуск у Docker Compose](../src/api/README.md#статистика-використання-fr-026).
+
+Ревізія використовує одну постійну репліку. За поточних параметрів API сумарно потрібно `1.75 vCPU / 3.5 GiB`. Prometheus зберігає історію в тимчасовому сховищі репліки. Після її заміни збір історії починається заново, а поточні підсумки знову читаються з PostgreSQL.
+
+1. Згенеруйте й збережіть у менеджері паролів окремий випадковий пароль для спільного акаунта Grafana `admin`. Введіть його в терміналі, коли команда запропонує це зробити. Azure зберігатиме пароль і токен збору метрик у двох окремих секретах.
+
+   ```bash
+   printf 'Пароль Grafana: '
+   read -rs GRAFANA_ADMIN_PASSWORD
+   printf '\n'
+   az containerapp secret set -g monkey-business -n mb-api --secrets \
+     "metrics-scrape-token=$(openssl rand -hex 32)" \
+     "grafana-admin-password=$GRAFANA_ADMIN_PASSWORD" \
+     --output none && unset GRAFANA_ADMIN_PASSWORD
+   ```
+
+2. З кореня репозиторію зберіть та опублікуйте в ACR образи `mb-api`, `mb-metrics-proxy`, `mb-prometheus` і `mb-grafana` для `linux/amd64` з однаковим тегом. Існуюча системна ідентичність `mb-api` використовується для завантаження всіх чотирьох образів.
+
+   ```bash
+   REGISTRY=mbacrnsydorchuk.azurecr.io
+   TAG=$(git rev-parse --short HEAD)
+   az acr login --name mbacrnsydorchuk
+   docker buildx build --platform linux/amd64 --provenance=false --push -t "$REGISTRY/mb-api:$TAG" .
+   docker buildx build --platform linux/amd64 --provenance=false --push -t "$REGISTRY/mb-metrics-proxy:$TAG" monitoring/proxy
+   docker buildx build --platform linux/amd64 --provenance=false --push -t "$REGISTRY/mb-prometheus:$TAG" \
+     --build-arg API_HOST=127.0.0.1:8001 monitoring/prometheus
+   docker buildx build --platform linux/amd64 --provenance=false --push -t "$REGISTRY/mb-grafana:$TAG" monitoring/grafana
+   ```
+
+3. Застосуйте патч нової ревізії в тому самому терміналі, щоб використати `REGISTRY` і `TAG` з попереднього кроку. Файл створюється в приватній тимчасовій директорії. Патч зберігає поточні змінні API, глобальний ingress та конфігурацію ACR.
+
+   ```bash
+   MB_APP_ID=$(az containerapp show -g monkey-business -n mb-api --query id -o tsv)
+   MB_PATCH_DIR=$(mktemp -d)
+   az containerapp show -g monkey-business -n mb-api -o json > "$MB_PATCH_DIR/current.json" &&
+     jq --arg registry "$REGISTRY" --arg tag "$TAG" --arg revision "mon-$(date -u +%Y%m%d%H%M%S)" \
+        -f monitoring/azure/mb-api.jq \
+        "$MB_PATCH_DIR/current.json" > "$MB_PATCH_DIR/revision.json" &&
+     az rest --method patch --uri "https://management.azure.com$MB_APP_ID?api-version=2025-07-01" \
+       --body "@$MB_PATCH_DIR/revision.json" --output none
+   ```
+
+4. Відкрийте `/grafana/` на HTTPS-адресі `mb-api` і ввійдіть як `admin` із паролем із першого кроку. Анонімний доступ і самореєстрація вимкнені.
+
+Після першого налаштування **Deploy to Azure → `api`** оновлює образ контейнера `mb-api` у спільній ревізії. Для оновлення образів моніторингу застосуйте новий патч.
+
 ## Журнали та діагностика
 
 ```bash

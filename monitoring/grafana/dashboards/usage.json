@@ -1,0 +1,45 @@
+{
+  "uid": "interview-board-usage",
+  "title": "Статистика використання Interview Board",
+  "schemaVersion": 39,
+  "refresh": "1m",
+  "time": {"from": "now-6h", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "title": "Користувачі",
+      "type": "stat",
+      "gridPos": {"x": 0, "y": 0, "w": 8, "h": 5},
+      "datasource": {"type": "prometheus", "uid": "interview-board-prometheus"},
+      "targets": [{"refId": "A", "expr": "max(interview_board_usage{entity=\"users\"}) and max(up{job=\"interview-board\"}) == 1", "instant": true, "range": false}]
+    },
+    {
+      "id": 2,
+      "title": "Дошки",
+      "type": "stat",
+      "gridPos": {"x": 8, "y": 0, "w": 8, "h": 5},
+      "datasource": {"type": "prometheus", "uid": "interview-board-prometheus"},
+      "targets": [{"refId": "A", "expr": "max(interview_board_usage{entity=\"boards\"}) and max(up{job=\"interview-board\"}) == 1", "instant": true, "range": false}]
+    },
+    {
+      "id": 3,
+      "title": "Картки",
+      "type": "stat",
+      "gridPos": {"x": 16, "y": 0, "w": 8, "h": 5},
+      "datasource": {"type": "prometheus", "uid": "interview-board-prometheus"},
+      "targets": [{"refId": "A", "expr": "max(interview_board_usage{entity=\"cards\"}) and max(up{job=\"interview-board\"}) == 1", "instant": true, "range": false}]
+    },
+    {
+      "id": 4,
+      "title": "Кількість записів з часом",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 5, "w": 24, "h": 9},
+      "datasource": {"type": "prometheus", "uid": "interview-board-prometheus"},
+      "targets": [
+        {"refId": "A", "expr": "max(interview_board_usage{entity=\"users\"})", "legendFormat": "Користувачі"},
+        {"refId": "B", "expr": "max(interview_board_usage{entity=\"boards\"})", "legendFormat": "Дошки"},
+        {"refId": "C", "expr": "max(interview_board_usage{entity=\"cards\"})", "legendFormat": "Картки"}
+      ]
+    }
+  ]
+}

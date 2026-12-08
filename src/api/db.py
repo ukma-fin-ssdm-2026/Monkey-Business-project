@@ -24,13 +24,19 @@ from functools import cache
 from typing import Annotated
 
 from fastapi import Depends
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.orm import Session, sessionmaker
 
 from .repositories.base import LoginAttemptRepository, Repositories
-from .repositories.sql import SqlLoginAttemptRepository, build_repositories
+from .repositories.sql import (
+    BoardRow,
+    CardRow,
+    SqlLoginAttemptRepository,
+    UserRow,
+    build_repositories,
+)
 
 # Every wait on the database is bounded (Lab 9, R1): without these a dead
 # database host keeps a worker and a pool slot busy for ~2 minutes of TCP
@@ -163,6 +169,21 @@ def get_repositories() -> Iterator[Repositories]:
 
 def get_login_attempts() -> LoginAttemptRepository:
     return SqlLoginAttemptRepository(_session_factory())
+
+
+# Інструмент: Codex
+# Застосування: Підрахунок користувачів, дошок і карток одним запитом для FR-026.
+# Верифікація: У Docker Compose з PostgreSQL показники змінилися з 0 до 1
+# після реєстрації кандидата й створення картки.
+def usage_totals() -> dict[str, int]:
+    counts = select(
+        select(func.count()).select_from(UserRow).scalar_subquery(),
+        select(func.count()).select_from(BoardRow).scalar_subquery(),
+        select(func.count()).select_from(CardRow).scalar_subquery(),
+    )
+    with _session_factory()() as session:
+        users, boards, cards = session.execute(counts).one()
+    return {"users": users, "boards": boards, "cards": cards}
 
 
 Repos = Annotated[Repositories, Depends(get_repositories)]
