@@ -17,6 +17,9 @@ API (FR-019–FR-021).
 Верифікація: У Swagger UI перевірив, що GET-запит аналітики доступний під
 префіксом /v1 і має схему відповіді AnalyticsOut.
 
+Використання ШІ: Claude Code — підключення роутера AI-асистента (FR-022).
+Верифікація: tests/test_ai_assistant.py.
+
 Використання ШІ (Лаб09): Codex — обробка файлової помилки експорту
 OpenAPI під час запуску (R10); перевірка ін'єкцією збою в reliability-тестах.
 """
@@ -31,6 +34,7 @@ from pathlib import Path
 from .errors import register_error_handlers
 from . import auth, db, metrics, reminders
 from .routers import (
+    ai_assistant,
     analytics as analytics_router,
     boards,
     card_links,
@@ -111,6 +115,7 @@ app.include_router(stages.router, prefix=API_PREFIX)
 app.include_router(cards.router, prefix=API_PREFIX)
 app.include_router(card_links.router, prefix=API_PREFIX)
 app.include_router(card_notes.router, prefix=API_PREFIX)
+app.include_router(ai_assistant.router, prefix=API_PREFIX)
 app.include_router(comments.router, prefix=API_PREFIX)
 app.include_router(mentors.mentors_router, prefix=API_PREFIX)
 app.include_router(mentors.invitations_router, prefix=API_PREFIX)
