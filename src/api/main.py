@@ -17,7 +17,7 @@ import yaml
 from pathlib import Path
 
 from .errors import register_error_handlers
-from . import auth, db, metrics
+from . import auth, db, metrics, reminders
 from .routers import (
     boards,
     card_links,
@@ -61,7 +61,12 @@ async def lifespan(app: FastAPI):
             "OpenAPI YAML export failed; API startup continues with in-memory schema",
             exc_info=True,
         )
-    yield
+    scheduler = reminders.start_scheduler() if reminders.reminders_enabled() else None
+    try:
+        yield
+    finally:
+        if scheduler is not None:
+            scheduler.shutdown(wait=False)
 
 
 app = FastAPI(
