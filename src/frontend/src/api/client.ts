@@ -297,6 +297,12 @@ export const api = {
       `/v1/boards/${boardId}/cards/${cardId}/notes`,
       payload,
     ),
+  // Claude Code: AI-асистент генерує питання співбесіди як нотатку (FR-022).
+  generateAiQuestions: (boardId: string, cardId: string) =>
+    request<CardNoteOut>(
+      "POST",
+      `/v1/boards/${boardId}/cards/${cardId}/ai-questions`,
+    ),
   updateNote: (
     boardId: string,
     cardId: string,
