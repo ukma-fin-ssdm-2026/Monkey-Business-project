@@ -43,7 +43,10 @@
   Container Registry) замість VPS з nginx і Docker Compose; формулювання
   моделі загроз (TB-1, R1, R6) узгоджено з нею.
 - `docs/deployment.md`: ручні кроки публікують образ в Azure Container
-  Registry замість персонального GHCR; стан моніторингу в документації
+  Registry замість персонального GHCR; Grafana в ревізії з моніторингом
+  отримує 0.25 vCPU / 0.5 GiB замість 1 vCPU / 2 GiB, а
+  `monitoring/azure/mb-api-off.jq` вимикає моніторинг (лише API, масштабування
+  до нуля), щоб вкладатися в безкоштовний обсяг; стан моніторингу в документації
   (`deployment.md`, `progress.md`, `high-level-design.md`,
   `quality-attributes.md`, ADR-003) узгоджено з розгорнутими Prometheus і
   Grafana.
