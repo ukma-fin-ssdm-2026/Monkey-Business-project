@@ -3,6 +3,8 @@
 ' requirements.md (FR-001–FR-026) та traceability-matrix.md, з урахуванням ADR-002 (PostgreSQL).
 ' Верифікація: сутності, ключі та звʼязки звірені вручну з FR/NFR і user-stories.md;
 ' персональні/чутливі поля позначені та перевірені вручну.
+' Оновлення 08.12.2026 (Claude Code): додано card_moves — історію переходів карток
+' між етапами для аналітики US-006 (FR-019–FR-021). Верифікація: звірено з міграцією 0007.
 
 !theme plain
 skinparam linetype ortho
@@ -130,6 +132,23 @@ entity "reminder_log" as reminder_log {
   status : ENUM('sent','failed')
 }
 
+entity "card_moves" as card_moves {
+  * id : UUID <<PK>>
+  --
+  * card_id : UUID <<FK>>
+  * board_id : UUID <<FK>>
+  from_stage_id : UUID <<FK>>
+  to_stage_id : UUID <<FK>>
+  moved_by : UUID <<FK>>
+  moved_at : TIMESTAMP
+}
+
+note bottom of card_moves
+  from_stage_id порожній для першого запису
+  (картку створено на етапі to_stage_id).
+  Основа аналітики конверсії (US-006).
+end note
+
 entity "support_tickets" as support_tickets {
   * id : UUID <<PK>>
   --
@@ -161,6 +180,9 @@ users     ||--o{  comments       : "автор коментаря (mentor)"
 boards    ||--o{  board_mentors  : "запрошення менторів"
 users     ||--o{  board_mentors  : "ментор запрошений на"
 cards     ||--o{  reminder_log   : "історія нагадувань"
+cards     ||--o{  card_moves     : "історія переміщень"
+stages    |o--o{  card_moves     : "з етапу / на етап"
+users     |o--o{  card_moves     : "хто перемістив"
 users     ||--o{  support_tickets: "створює звернення"
 support_tickets ||--|{ ticket_messages : "листування"
 users     ||--o{  ticket_messages: "автор повідомлення\n(користувач або адмін)"
