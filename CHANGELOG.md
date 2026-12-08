@@ -36,6 +36,11 @@
   сервісах Azure (Static Web Apps, Container Apps, керований PostgreSQL,
   Container Registry) замість VPS з nginx і Docker Compose; формулювання
   моделі загроз (TB-1, R1, R6) узгоджено з нею.
+- `docs/deployment.md`: ручні кроки публікують образ в Azure Container
+  Registry замість персонального GHCR; стан моніторингу в документації
+  (`deployment.md`, `progress.md`, `high-level-design.md`,
+  `quality-attributes.md`, ADR-003) узгоджено з розгорнутими Prometheus і
+  Grafana.
 
 ### Fixed:
 

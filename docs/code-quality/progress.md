@@ -34,6 +34,10 @@ src/
 │   ├── validators.py       # Перевірки URL вакансій і тестових завдань
 │   ├── errors.py           # Централізована обробка винятків та єдиний формат ErrorResponse
 │   ├── mcp_server.py       # MCP-сервер з API (FastMCP) для AI-агентів
+│   ├── mailer.py           # Надсилання листів через Mailtrap
+│   ├── reminders.py        # Планувальник нагадувань про дедлайн (FR-016, REL-3)
+│   ├── metrics.py          # GET /metrics і метрики HTTP для Prometheus (FR-026)
+│   ├── create_admin.py     # CLI для створення першого адміністратора
 │   ├── repositories/
 │   │   ├── base.py         # Інтерфейси репозиторіїв — шар між API та СУБД
 │   │   └── sql.py          # Реалізація для PostgreSQL на SQLAlchemy 2.0: таблиці та запити
@@ -44,16 +48,22 @@ src/
 │       ├── card_notes.py   # Нотатки та фідбек до картки вакансії (FR-011, FR-022)
 │       ├── card_access.py  # Спільні перевірки доступу до карток
 │       ├── mentors.py      # Запрошення, Mailtrap, прийняття й відкликання доступу
+│       ├── boards.py       # Дошки поточного користувача
+│       ├── admin_users.py  # Список користувачів, блокування й розблокування (FR-023)
+│       ├── default_stages.py # Стандартний набір етапів для нових дошок (FR-024)
 │       └── comments.py     # Коментарі до карток (FR-013)
 └── frontend/
     └── src/
         ├── api/          # Типи (1:1 зі schemas.py) і fetch-клієнт з обробкою ErrorResponse
         ├── context/      # AuthContext (токен, користувач, обраний board_id)
         ├── components/   # StageColumn, CardItem, CardModal, NewCardForm, ProtectedRoute
-        ├── pages/        # LoginPage, RegisterPage, BoardSetupPage, BoardPage, InvitationPage
+        ├── pages/        # LoginPage, RegisterPage, BoardSetupPage, BoardPage, InvitationPage,
+        │                 # AdminUsersPage, AdminStagesPage
         ├── App.tsx       # Головний компонент додатку та маршрутизація
         └── main.tsx      # Точка входу React
-migrations/               # Alembic: 0001 — схема, 0002 — коментарі, 0003 — невдалі входи
+migrations/               # Alembic: 0001–0007, перелік у розділі 3.6
+monitoring/               # Образи Prometheus, Grafana й NGINX-проксі для FR-026
+deploy/backup/            # Образ і скрипти резервного копіювання БД
 Dockerfile                # Образ Backend API
 docker-compose.yml        # Контейнери Backend API та PostgreSQL
 ```
@@ -101,8 +111,8 @@ docker-compose.yml        # Контейнери Backend API та PostgreSQL
 
 ### 3.6. Зберігання даних: PostgreSQL і шар репозиторіїв ([#118](https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/pull/118))
 - Роутери та `auth.py` працюють лише з інтерфейсами репозиторіїв (`repositories/base.py`) і доменними сутностями (`domain.py`) та не імпортують SQLAlchemy. Реалізація для PostgreSQL — `repositories/sql.py`; щоб змінити СУБД, достатньо нової реалізації інтерфейсів і заміни однієї функції в `db.py`.
-- Поточна схема містить 8 таблиць: `users`, `boards`, `stages`, `cards`, `card_links`, `card_notes`, `board_mentors`, `comments` ([`repositories/sql.py`](../../src/api/repositories/sql.py)). Зовнішні ключі каскадно видаляють посилання, нотатки та коментарі разом із карткою та не дають видалити етап, у якому є картки; email користувача унікальний; картки дошки вибираються за індексом (PERF-1).
-- Схема змінюється міграціями Alembic: `0001_initial_schema.py`, `0002_add_comments_table.py`, `0003_add_failed_login_attempts.py`.
+- Поточна схема містить 11 таблиць: `users`, `boards`, `stages`, `default_stages`, `cards`, `card_links`, `card_notes`, `board_mentors`, `comments`, `card_moves`, `reminder_log` ([`repositories/sql.py`](../../src/api/repositories/sql.py)). Зовнішні ключі каскадно видаляють посилання, нотатки та коментарі разом із карткою та не дають видалити етап, у якому є картки; email користувача унікальний; картки дошки вибираються за індексом (PERF-1).
+- Схема змінюється міграціями Alembic: `0001_initial_schema.py`, `0002_add_comments_table.py`, `0003_add_failed_login_attempts.py`, `0004_add_users_locked_until.py`, `0005_add_default_stages.py`, `0006_add_reminder_log.py`, `0007_add_card_moves.py`.
 - Кожен запит виконується в одній транзакції: зміни фіксуються до відправлення відповіді, а при помилці відкочуються.
 - Демонстраційні дані з in-memory заглушки прибрано: обліковий запис і дошку створює `POST /v1/auth/register`.
 
@@ -174,8 +184,8 @@ docker compose exec db psql -U interview_board -d interview_board \
 |---|---|
 | COMP-1 `Frontend App` (React, PWA) | Реалізовано: React + TypeScript, клієнт для API, Канбан-дошка з drag-and-drop, ролі |
 | COMP-2 `Backend API` (FastAPI) | Реалізовано: автентифікація, зміна пароля, картки, посилання, етапи, нотатки, менторські запрошення та коментарі; блокування входу має обмеження з розділу 3.5 |
-| COMP-3 `Database` (PostgreSQL) | Реалізовано: схема з 8 таблиць, 3 міграції Alembic, контейнер у Docker Compose |
-| COMP-4 `Моніторинг та Аналітика` (Prometheus + Grafana) | Реалізовано `GET /health`, метрики HTTP та [дашборд FR-026](../../src/api/README.md#статистика-використання-fr-026) для Docker Compose; розгортання в Azure заплановано |
+| COMP-3 `Database` (PostgreSQL) | Реалізовано: схема з 11 таблиць, 7 міграцій Alembic, контейнер у Docker Compose; таблиць `support_tickets` і `ticket_messages` з моделі даних ще немає |
+| COMP-4 `Моніторинг та Аналітика` (Prometheus + Grafana) | Реалізовано `GET /health`, метрики HTTP та [дашборд FR-026](../../src/api/README.md#статистика-використання-fr-026) для Docker Compose і в Azure, де Prometheus і Grafana працюють у репліці `mb-api` ([deployment.md](../deployment.md#статистика-використання-fr-026)); `postgres_exporter` не розгорнуто. |
 | COMP-5 `Зовнішні сервіси` (LLM API, email) | Частково реалізовано: запрошення через Mailtrap sandbox; LLM API не інтегровано |
 
 ---
@@ -185,11 +195,13 @@ docker compose exec db psql -U interview_board -d interview_board \
 - **Потенційна вразливість (CWE-209):** коли в запиті бракує обов'язкового поля, відповідь `422` повертає в `provided_value` усе тіло запиту — зокрема пароль у `POST /v1/auth/login`. Знайдено під час огляду нашого коду командою SSDM_12. **Виправлено:** `errors.py` більше не повертає тіло запиту й чутливі поля, регресійні тести — `tests/test_errors.py`.
 - Виправлено: `PATCH` очищає `vacancy_url`, `requirements_text`, `deadline` через явний `null`; обов’язкові поля не приймають `null`. UI підтримує очищення, редагування URL/нотаток і повне транзакційне створення картки.
 - Попереднє обмеження `move` усунено: [`cards.py:314–349`](../../src/api/routers/cards.py#L314-L349) перераховує позиції карток у зачеплених етапах; регресійні перевірки — [`test_card_order.py`](../../tests/test_card_order.py).
-- Немає кінцевої точки, що повертає дошку поточного користувача, тому `board_id` після реєстрації доводиться брати з БД.
+- Попереднє обмеження усунено: дошки поточного користувача повертає `GET /v1/boards` ([`boards.py`](../../src/api/routers/boards.py)), тож `board_id` після реєстрації більше не треба брати з БД.
 - Для блокування входу потрібно зберігати лічильник невдалих спроб попри відповідь `401`, додати інтеграційний сценарій п'яти послідовних помилок і визначити механізм розблокування (див. 3.5).
 - Конфігурація реальної email-доставки та sandbox описана в `src/api/README.md`; потрібна перевірка доставки на тестову адресу. Строк дії запрошення та захист від повторної активації реалізовані (див. 3.10).
 - Нагадування про дедлайни (FR-016, FR-018): листи за 24 години до дедлайну надсилає планувальник APScheduler (таблиця `reminder_log`, див. `src/api/README.md`), in-app — банер на дошці; на Azure потрібні `REMINDERS_ENABLED=true` і щонайменше одна репліка.
-- Ще не реалізовано: аналітика (FR-019–FR-021), AI-асистент (FR-022; джерело нотатки `ai` уже є), адміністрування та підтримка (FR-023–FR-025).
+- Адміністрування: список користувачів із блокуванням і розблокуванням (FR-023; `GET /v1/admin/users`, `PATCH /v1/admin/users/{user_id}`, сторінка `/admin/users`), першого адміністратора створює CLI [`create_admin.py`](../../src/api/create_admin.py); стандартний набір етапів (FR-024; `GET` і `PUT /v1/admin/default-stages`, сторінка `/admin/default-stages`, таблиця `default_stages`).
+- Історія переміщень карток (US-006): кожне переміщення записується в `card_moves` ([`cards.py`](../../src/api/routers/cards.py), [`test_card_moves.py`](../../tests/test_card_moves.py)); аналітика на її основі ще не побудована.
+- Ще не реалізовано: аналітика (FR-019–FR-021), AI-асистент (FR-022; джерело нотатки `ai` уже є), звернення в підтримку (FR-025).
 
 ---
 
@@ -225,3 +237,8 @@ docker compose exec db psql -U interview_board -d interview_board \
 - **Інструмент:** Codex.
 - **Застосування:** актуалізація менторського доступу, Mailtrap, коментарів, зміни пароля, блокування входу, структури коду та стану тестування.
 - **Верифікація:** описи звірено з кодом і тестами на `85f131b`; Bandit запущено повторно. Обмеження транзакції для невдалих входів встановлено оглядом `auth.py` і `db.py`, без нового прогону PostgreSQL. Реальні листи не надсилалися.
+
+Оновлення 08.12.2026:
+- **Інструмент:** Claude Code.
+- **Застосування:** актуалізація розділів 2, 3.6, 5 і 6 після злиття FR-016, FR-023, FR-024, FR-026 та історії переміщень карток.
+- **Верифікація:** перелік таблиць звірено з `repositories/sql.py`, міграцій — з `migrations/versions/`, маршрутів — із роутерами на коміті `265c2a4`; наявність Grafana в Azure перевірено HTTP-запитом до `/grafana/login`. Тести й статичний аналіз для цього оновлення не запускалися.
