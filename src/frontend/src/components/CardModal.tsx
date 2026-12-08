@@ -5,6 +5,8 @@
  * (.../links) та нотаток/фідбеку (.../notes) по картці.
  * Codex: очищення nullable-полів, редагування URL і нотаток, стабільний
  * автор коментаря. Перевірка: first-phase.test.tsx та production build.
+ * Claude Code: кнопка AI-асистента, що генерує питання співбесіди
+ * нотаткою (FR-022). Перевірка: tests/ai-assistant.test.tsx.
  */
 
 import { FormEvent, useEffect, useState } from "react";
@@ -72,6 +74,8 @@ export function CardModal({ boardId, card, canWrite, onClose, onUpdated, onDelet
   const [notesError, setNotesError] = useState<string | null>(null);
   const [newNote, setNewNote] = useState("");
   const [newNoteSource, setNewNoteSource] = useState<NoteSource>("candidate");
+  const [generatingAi, setGeneratingAi] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   const [comments, setComments] = useState<CommentOut[] | null>(null);
   const [commentsLoading, setCommentsLoading] = useState(true);
@@ -261,6 +265,19 @@ export function CardModal({ boardId, card, canWrite, onClose, onUpdated, onDelet
       setNewNote("");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Не вдалося додати нотатку");
+    }
+  }
+
+  async function handleGenerateAiQuestions() {
+    setGeneratingAi(true);
+    setAiError(null);
+    try {
+      const note = await api.generateAiQuestions(boardId, card.id);
+      setNotes((prev) => [...(prev ?? []), note]);
+    } catch (err) {
+      setAiError(formatApiError(err, "AI-асистент зараз недоступний"));
+    } finally {
+      setGeneratingAi(false);
     }
   }
 
@@ -547,6 +564,23 @@ export function CardModal({ boardId, card, canWrite, onClose, onUpdated, onDelet
                 <button type="submit">Додати нотатку</button>
               </div>
             </form>
+          )}
+          {canWrite && (
+            <div className="inline-form-row">
+              <button
+                type="button"
+                className="secondary"
+                onClick={handleGenerateAiQuestions}
+                disabled={generatingAi}
+              >
+                {generatingAi ? "AI генерує питання…" : "Згенерувати питання співбесіди (AI)"}
+              </button>
+            </div>
+          )}
+          {aiError && (
+            <div className="section-error" role="alert">
+              <span>{aiError}</span>
+            </div>
           )}
         </section>
 

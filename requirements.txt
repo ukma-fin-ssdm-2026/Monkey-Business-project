@@ -13,3 +13,4 @@ mailtrap
 requests
 prometheus-client>=0.23.1
 apscheduler>=3.10,<4
+google-genai>=1.0
