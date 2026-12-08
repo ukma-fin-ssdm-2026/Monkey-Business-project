@@ -24,8 +24,10 @@ from tests.test_card_notes import _repositories
 
 def _user(role: str = "candidate") -> User:
     return User(
-        email=f"{uuid4().hex}@example.com", password_hash="unused", role=role
-    )  # pragma: allowlist secret
+        email=f"{uuid4().hex}@example.com",
+        password_hash="unused",  # pragma: allowlist secret
+        role=role,
+    )
 
 
 @pytest.fixture
