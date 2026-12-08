@@ -44,8 +44,9 @@ def send_due_reminders(
 ) -> int:
     """Надсилає листи для всіх карток у вікні 24 години, повертає кількість.
 
-    Запис у reminder_log робиться лише після успішної відправки, тож збій
-    пошти не губить нагадування: наступний запуск спробує знову.
+    Кожна спроба фіксується в reminder_log зі статусом sent або failed
+    (REL-3). Невдала спроба не блокує повторну: наступний запуск знову
+    вибере картку, поки лист не піде.
     """
 
     now = now or utcnow()
@@ -56,8 +57,15 @@ def send_due_reminders(
             send(due.recipient_email, subject, text, "Deadline reminder")
         except MailError as e:
             logger.warning("Reminder for card %s not sent: %s", due.card.id, e)
+            repos.reminders.record(
+                ReminderLog(
+                    card_id=due.card.id, deadline=due.card.deadline, status="failed"
+                )
+            )
             continue
-        repos.reminders.add(ReminderLog(card_id=due.card.id, deadline=due.card.deadline))
+        repos.reminders.record(
+            ReminderLog(card_id=due.card.id, deadline=due.card.deadline)
+        )
         sent += 1
     return sent
 
@@ -87,7 +95,7 @@ def start_scheduler():
 
     from apscheduler.schedulers.background import BackgroundScheduler
 
-    minutes = int(os.getenv("REMINDER_INTERVAL_MINUTES", "15"))
+    minutes = int(os.getenv("REMINDER_INTERVAL_MINUTES", "2"))
     scheduler = BackgroundScheduler(timezone="UTC")
     scheduler.add_job(
         run_reminder_job,

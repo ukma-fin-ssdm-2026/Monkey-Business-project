@@ -23,7 +23,7 @@ class FakeReminders:
     def list_due(self, now, window):
         return list(self.due)
 
-    def add(self, entry):
+    def record(self, entry):
         self.logged.append(entry)
         return entry
 
@@ -70,7 +70,7 @@ def test_sends_one_email_per_due_card_and_logs_it():
     ]
 
 
-def test_failed_send_is_not_logged_so_it_is_retried():
+def test_failed_send_is_logged_as_failed_and_other_cards_still_sent():
     reminders = FakeReminders([_due(), _due("b@example.com")])
 
     def flaky(to, *_):
@@ -80,7 +80,7 @@ def test_failed_send_is_not_logged_so_it_is_retried():
     count = send_due_reminders(_repos(reminders), NOW, send=flaky)
 
     assert count == 1
-    assert len(reminders.logged) == 1
+    assert [(e.status) for e in reminders.logged] == ["failed", "sent"]
 
 
 def test_nothing_due_sends_nothing():

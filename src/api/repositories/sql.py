@@ -233,7 +233,8 @@ class ReminderLogRow(Base):
         ForeignKey("cards.id", ondelete="CASCADE"), index=True
     )
     deadline: Mapped[datetime]
-    channel: Mapped[str] = mapped_column(String(20))
+    channel: Mapped[str] = mapped_column(_enum("reminder_channel", "in_app", "email"))
+    status: Mapped[str] = mapped_column(_enum("reminder_status", "sent", "failed"))
     sent_at: Mapped[datetime]
 
 
@@ -549,6 +550,7 @@ class SqlReminderRepository:
             ReminderLogRow.card_id == CardRow.id,
             ReminderLogRow.deadline == CardRow.deadline,
             ReminderLogRow.channel == "email",
+            ReminderLogRow.status == "sent",
         )
         rows = self._session.execute(
             select(CardRow, UserRow.email)
@@ -574,8 +576,19 @@ class SqlReminderRepository:
             for card, email in rows
         ]
 
-    def add(self, entry: ReminderLog) -> ReminderLog:
-        self._session.add(ReminderLogRow(**asdict(entry)))
+    def record(self, entry: ReminderLog) -> ReminderLog:
+        existing = self._session.scalar(
+            select(ReminderLogRow).where(
+                ReminderLogRow.card_id == entry.card_id,
+                ReminderLogRow.deadline == entry.deadline,
+                ReminderLogRow.channel == entry.channel,
+            )
+        )
+        if existing is None:
+            self._session.add(ReminderLogRow(**asdict(entry)))
+        else:
+            existing.status = entry.status
+            existing.sent_at = entry.sent_at
         self._session.flush()
         return entry
 

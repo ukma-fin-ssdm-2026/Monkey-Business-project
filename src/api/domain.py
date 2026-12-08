@@ -124,7 +124,7 @@ class Comment:
 
 @dataclass(kw_only=True)
 class ReminderLog:
-    """Запис про надіслане нагадування (FR-016, REL-3).
+    """Спроба надіслати нагадування і її статус sent/failed (FR-016, REL-3).
 
     `deadline` — значення дедлайну, на яке надіслано нагадування: після зміни
     дедлайну картка отримає нове нагадування, а повторний запуск планувальника
@@ -134,6 +134,7 @@ class ReminderLog:
     card_id: UUID
     deadline: datetime
     channel: str = "email"
+    status: str = "sent"
     id: UUID = field(default_factory=uuid4)
     sent_at: datetime = field(default_factory=utcnow)
 

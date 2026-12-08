@@ -76,15 +76,27 @@ def test_card_outside_conditions_is_not_due(repos, fields):
 
 def test_logged_reminder_is_not_sent_again(repos):
     card = _seed(repos)
-    repos.reminders.add(ReminderLog(card_id=card.id, deadline=card.deadline))
+    repos.reminders.record(ReminderLog(card_id=card.id, deadline=card.deadline))
 
     assert repos.reminders.list_due(NOW, WINDOW) == []
 
 
 def test_changed_deadline_triggers_a_new_reminder(repos):
     card = _seed(repos)
-    repos.reminders.add(ReminderLog(card_id=card.id, deadline=card.deadline))
+    repos.reminders.record(ReminderLog(card_id=card.id, deadline=card.deadline))
     card.deadline = NOW + timedelta(hours=20)
     repos.cards.save(card)
 
     assert [d.card.id for d in repos.reminders.list_due(NOW, WINDOW)] == [card.id]
+
+
+def test_failed_attempt_is_retried_then_marked_sent(repos):
+    card = _seed(repos)
+    repos.reminders.record(
+        ReminderLog(card_id=card.id, deadline=card.deadline, status="failed")
+    )
+    assert [d.card.id for d in repos.reminders.list_due(NOW, WINDOW)] == [card.id]
+
+    repos.reminders.record(ReminderLog(card_id=card.id, deadline=card.deadline))
+
+    assert repos.reminders.list_due(NOW, WINDOW) == []

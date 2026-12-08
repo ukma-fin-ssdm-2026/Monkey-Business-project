@@ -124,6 +124,7 @@ entity "reminder_log" as reminder_log {
   * id : UUID <<PK>>
   --
   * card_id : UUID <<FK>>
+  * deadline : TIMESTAMP
   channel : ENUM('in_app','email')
   sent_at : TIMESTAMP
   status : ENUM('sent','failed')

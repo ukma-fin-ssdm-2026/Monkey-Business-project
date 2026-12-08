@@ -6,7 +6,7 @@ Revises: 0005
 Інструмент: Claude Code
 Застосування: Журнал надісланих нагадувань про дедлайн (FR-016, REL-3).
 Унікальність (card_id, deadline, channel) не дає надіслати лист двічі на
-той самий дедлайн.
+той самий дедлайн; status фіксує невдалі спроби (REL-3).
 Верифікація: перевірено upgrade/downgrade і тести репозиторію.
 """
 
@@ -26,7 +26,30 @@ def upgrade() -> None:
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("card_id", sa.Uuid(), nullable=False),
         sa.Column("deadline", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("channel", sa.String(length=20), nullable=False),
+        sa.Column(
+            "channel",
+            sa.Enum(
+                "in_app",
+                "email",
+                name="reminder_channel",
+                native_enum=False,
+                create_constraint=True,
+                length=20,
+            ),
+            nullable=False,
+        ),
+        sa.Column(
+            "status",
+            sa.Enum(
+                "sent",
+                "failed",
+                name="reminder_status",
+                native_enum=False,
+                create_constraint=True,
+                length=20,
+            ),
+            nullable=False,
+        ),
         sa.Column("sent_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(
             ["card_id"],

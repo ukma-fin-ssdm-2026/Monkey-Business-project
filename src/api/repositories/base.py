@@ -127,7 +127,9 @@ class CommentRepository(Repository[Comment], Protocol):
 class ReminderRepository(Protocol):
     def list_due(self, now: datetime, window: timedelta) -> list[DueReminder]: ...
 
-    def add(self, entry: ReminderLog) -> ReminderLog: ...
+    def record(self, entry: ReminderLog) -> ReminderLog:
+        """Створює запис або оновлює статус спроби для (картка, дедлайн, канал)."""
+        ...
 
 
 @dataclass(frozen=True)
