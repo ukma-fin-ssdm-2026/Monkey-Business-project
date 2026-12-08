@@ -23,7 +23,7 @@ API проти PostgreSQL у Docker Compose.
 from __future__ import annotations
 
 from dataclasses import asdict, fields
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Generic, Optional, TypeVar
 from uuid import UUID
 
@@ -61,6 +61,8 @@ from ..domain import (
     CardNote,
     Comment,
     DefaultStage,
+    DueReminder,
+    ReminderLog,
     Stage,
     User,
 )
@@ -216,6 +218,19 @@ class CommentRow(Base):
     author_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     content: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime]
+
+
+class ReminderLogRow(Base):
+    __tablename__ = "reminder_log"
+    __table_args__ = (UniqueConstraint("card_id", "deadline", "channel"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    card_id: Mapped[UUID] = mapped_column(
+        ForeignKey("cards.id", ondelete="CASCADE"), index=True
+    )
+    deadline: Mapped[datetime]
+    channel: Mapped[str] = mapped_column(String(20))
+    sent_at: Mapped[datetime]
 
 
 E = TypeVar("E")
@@ -518,6 +533,49 @@ class SqlCommentRepository(_SqlRepository[Comment]):
         return [self._to_entity(row) for row in rows]
 
 
+class SqlReminderRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def list_due(self, now: datetime, window: timedelta) -> list[DueReminder]:
+        """Активні картки з увімкненими сповіщеннями, дедлайн яких настане
+        протягом `window`, і для яких лист на цей дедлайн ще не надсилали."""
+
+        already_sent = exists().where(
+            ReminderLogRow.card_id == CardRow.id,
+            ReminderLogRow.deadline == CardRow.deadline,
+            ReminderLogRow.channel == "email",
+        )
+        rows = self._session.execute(
+            select(CardRow, UserRow.email)
+            .join(BoardRow, BoardRow.id == CardRow.board_id)
+            .join(UserRow, UserRow.id == BoardRow.owner_id)
+            .where(
+                CardRow.status == "active",
+                CardRow.notifications_enabled.is_(True),
+                CardRow.deadline.is_not(None),
+                CardRow.deadline > now,
+                CardRow.deadline <= now + window,
+                UserRow.is_active.is_(True),
+                ~already_sent,
+            )
+            .order_by(CardRow.deadline)
+        ).all()
+        card_fields = [f.name for f in fields(Card)]
+        return [
+            DueReminder(
+                card=Card(**{name: getattr(card, name) for name in card_fields}),
+                recipient_email=email,
+            )
+            for card, email in rows
+        ]
+
+    def add(self, entry: ReminderLog) -> ReminderLog:
+        self._session.add(ReminderLogRow(**asdict(entry)))
+        self._session.flush()
+        return entry
+
+
 def build_repositories(session: Session) -> Repositories:
     return Repositories(
         users=SqlUserRepository(session),
@@ -529,4 +587,5 @@ def build_repositories(session: Session) -> Repositories:
         notes=SqlCardNoteRepository(session),
         mentors=SqlBoardMentorRepository(session),
         comments=SqlCommentRepository(session),
+        reminders=SqlReminderRepository(session),
     )

@@ -117,3 +117,27 @@ class Comment:
     content: str
     id: UUID = field(default_factory=uuid4)
     created_at: datetime = field(default_factory=utcnow)
+
+
+@dataclass(kw_only=True)
+class ReminderLog:
+    """Запис про надіслане нагадування (FR-016, REL-3).
+
+    `deadline` — значення дедлайну, на яке надіслано нагадування: після зміни
+    дедлайну картка отримає нове нагадування, а повторний запуск планувальника
+    для того самого дедлайну листа не дублює.
+    """
+
+    card_id: UUID
+    deadline: datetime
+    channel: str = "email"
+    id: UUID = field(default_factory=uuid4)
+    sent_at: datetime = field(default_factory=utcnow)
+
+
+@dataclass(frozen=True)
+class DueReminder:
+    """Картка, для якої настав час нагадування, і адреса власника дошки."""
+
+    card: Card
+    recipient_email: str

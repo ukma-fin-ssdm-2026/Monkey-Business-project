@@ -19,7 +19,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional, Protocol, TypeVar
 from uuid import UUID
 
@@ -31,6 +31,8 @@ from ..domain import (
     CardNote,
     Comment,
     DefaultStage,
+    DueReminder,
+    ReminderLog,
     Stage,
     User,
 )
@@ -120,6 +122,12 @@ class CommentRepository(Repository[Comment], Protocol):
     def list_for_card(self, card_id: UUID) -> list[Comment]: ...
 
 
+class ReminderRepository(Protocol):
+    def list_due(self, now: datetime, window: timedelta) -> list[DueReminder]: ...
+
+    def add(self, entry: ReminderLog) -> ReminderLog: ...
+
+
 @dataclass(frozen=True)
 class Repositories:
     """Набір репозиторіїв, що працюють в одній транзакції запиту."""
@@ -133,3 +141,4 @@ class Repositories:
     mentors: Optional[BoardMentorRepository] = None
     comments: Optional[CommentRepository] = None
     default_stages: Optional[DefaultStageRepository] = None
+    reminders: Optional[ReminderRepository] = None
