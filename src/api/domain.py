@@ -16,8 +16,6 @@ from datetime import datetime, timezone
 from typing import Optional
 from uuid import UUID, uuid4
 
-DEFAULT_STAGE_NAMES = ["Відгук", "Скринінг", "Технічне інтерв'ю", "Офер"]
-
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -49,6 +47,13 @@ class Stage:
     order_index: int
     id: UUID = field(default_factory=uuid4)
     created_at: datetime = field(default_factory=utcnow)
+
+
+@dataclass(kw_only=True)
+class DefaultStage:
+    name: str
+    order_index: int
+    id: UUID = field(default_factory=uuid4)
 
 
 @dataclass(kw_only=True)

@@ -5,7 +5,7 @@ is covered separately in tests/integration/test_invitation_concurrency.py.
 """
 
 from datetime import timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 from unittest.mock import MagicMock
 
 import jwt
@@ -24,6 +24,7 @@ from src.api.repositories.sql import (
     CardRow,
     CardLinkRow,
     CardNoteRow,
+    DefaultStageRow,
     SqlCardNoteRepository,
     UserRow,
 )
@@ -36,6 +37,12 @@ UNUSED_TEST_PASSWORD = "unused-test-password"  # pragma: allowlist secret
 def api_env(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'phase-one.db'}")
     Base.metadata.create_all(engine)
+    with sessionmaker(engine)() as seed:
+        seed.add_all([
+            DefaultStageRow(id=uuid4(), name=name, order_index=index)
+            for index, name in enumerate(["Відгук", "Скринінг", "Технічне інтерв'ю", "Офер"])
+        ])
+        seed.commit()
     factory = sessionmaker(engine)
     monkeypatch.setattr(db, "_session_factory", lambda: factory)
     monkeypatch.setattr(mentors, "_send_invitation_email", lambda *args: None)

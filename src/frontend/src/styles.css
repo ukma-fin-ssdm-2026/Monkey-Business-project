@@ -181,6 +181,44 @@ label {
   margin: 0;
 }
 
+.form-success {
+  color: #216e4e;
+  font-size: 13px;
+  margin: 0;
+}
+
+.admin-page {
+  min-height: 100vh;
+}
+
+.admin-content {
+  max-width: 720px;
+  margin: 24px auto;
+  padding: 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.admin-stage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-stage-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.admin-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 /* --- board layout --- */
 
 .board-page {

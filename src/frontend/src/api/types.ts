@@ -118,6 +118,21 @@ export interface StageUpdate {
   order_index?: number;
 }
 
+export interface DefaultStageOut {
+  id: string;
+  name: string;
+  order_index: number;
+}
+
+export interface DefaultStageInput {
+  name: string;
+  order_index: number;
+}
+
+export interface DefaultStageReplace {
+  stages: DefaultStageInput[];
+}
+
 export interface CardLinkOut {
   id: string;
   card_id: string;

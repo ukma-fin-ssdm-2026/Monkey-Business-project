@@ -5,9 +5,11 @@
  * (POST .../cards/{id}/move), керування етапами й картками; доступ на
  * запис обмежено на UI так само, як require_board_access/CandidateOrAdmin
  * обмежують його на бекенді (auth.py).
- * Верифікація: Перевірено типи (tsc -b) і продакшн-білд (vite build) без
- * помилок; ручний прогін проти живого API (з docker compose) не
- * виконувався в цій сесії — перевірте вхід/дошку/drag-and-drop локально.
+ * Використання ШІ: GitHub Copilot — адмінська навігація до стандартних етапів;
+ * кнопки дошки й менторів для адміна приховано.
+ * Верифікація: Вручну увійшов як адмін, перевірив відкриття налаштувань і
+ * недоступність дошки та менторів; змінив, додав, видалив і переставив етапи,
+ * зберіг набір, зареєстрував кандидата й перевірив етапи на новій дошці.
  */
 
 import { DragDropContext, type DropResult } from "@hello-pangea/dnd";
@@ -231,12 +233,22 @@ export function BoardPage() {
           <span className="current-user">
             {user?.email} ({user?.role})
           </span>
-          <button
-            className="secondary"
-            onClick={() => setShowMentors(true)}
-          >
-            Ментори
-          </button>
+          {user?.role === "admin" && (
+            <button
+              className="secondary"
+              onClick={() => navigate("/admin/default-stages")}
+            >
+              Налаштування етапів
+            </button>
+          )}
+          {user?.role !== "admin" && (
+            <button
+              className="secondary"
+              onClick={() => setShowMentors(true)}
+            >
+              Ментори
+            </button>
+          )}
           {/* У кандидата лише власна дошка — перемикати нема на що. */}
           {user?.role !== "candidate" && (
             <button

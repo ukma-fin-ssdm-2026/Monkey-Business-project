@@ -8,6 +8,7 @@ SQLite у пам'яті замість PostgreSQL.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,7 +18,7 @@ from sqlalchemy.pool import StaticPool
 
 from src.api import db
 from src.api.main import app
-from src.api.repositories.sql import Base
+from src.api.repositories.sql import Base, DefaultStageRow
 
 TEST_SECRET = "reliability-test-jwt-secret-32-bytes"  # pragma: allowlist secret
 
@@ -44,6 +45,12 @@ def session_factory(monkeypatch) -> Iterator[sessionmaker[Session]]:
         poolclass=StaticPool,
     )
     Base.metadata.create_all(engine)
+    with sessionmaker(engine)() as seed:
+        seed.add_all([
+            DefaultStageRow(id=uuid4(), name=name, order_index=index)
+            for index, name in enumerate(["Відгук", "Скринінг", "Технічне інтерв'ю", "Офер"])
+        ])
+        seed.commit()
     factory = sessionmaker(engine)
     monkeypatch.setattr(db, "_session_factory", lambda: factory)
     yield factory

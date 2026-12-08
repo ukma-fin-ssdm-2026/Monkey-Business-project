@@ -10,6 +10,11 @@ Pydantic-схеми API.
 Джерело вимог: requirements.md (FR-006–FR-010), data-model.md (сутності `cards`,
 `card_links`). Структура помилок — за довідником курсу "Узгоджена структура
 помилок" (код + повідомлення + деталі полів + request_id + посилання на docs).
+
+Використання ШІ: GitHub Copilot — додано схеми стандартних етапів і валідацію
+порожніх, задовгих та дубльованих назв (FR-024).
+Верифікація: Вручну змінив, додав, видалив і переставив етапи в інтерфейсі,
+зберіг набір і перевірив його на дошці нового кандидата.
 """
 
 from __future__ import annotations
@@ -323,6 +328,42 @@ class CardLinkOut(BaseModel):
 # --------------------------------------------------------------------------- #
 # Stages (FR-003, FR-024)
 # --------------------------------------------------------------------------- #
+
+
+class DefaultStageInput(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    order_index: int = Field(..., ge=0)
+
+    @field_validator("name")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("назва етапу не може бути порожнім рядком")
+        return value.strip()
+
+
+class DefaultStageOut(BaseModel):
+    id: UUID
+    name: str
+    order_index: int
+
+    model_config = {"from_attributes": True}
+
+
+class DefaultStageReplace(BaseModel):
+    stages: list[DefaultStageInput]
+
+    @model_validator(mode="after")
+    def names_must_be_unique(self) -> "DefaultStageReplace":
+        names = [stage.name for stage in self.stages]
+        if len(set(names)) != len(names):
+            raise ValueError("назви стандартних етапів не можуть повторюватись")
+        return self
+
+
+# Backward-friendly aliases for API tests and clients.
+DefaultStageCreate = DefaultStageInput
+DefaultStagesReplace = DefaultStageReplace
 
 
 class StageBase(BaseModel):

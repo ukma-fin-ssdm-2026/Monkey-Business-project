@@ -23,7 +23,7 @@ import pytest
 from fastapi.security import HTTPAuthorizationCredentials
 
 from src.api import auth
-from src.api.domain import DEFAULT_STAGE_NAMES, Board, User
+from src.api.domain import Board, DefaultStage, User
 from src.api.errors import ConflictError, ForbiddenError, UnauthorizedError
 from src.api.repositories.base import Repositories
 from src.api.schemas import (
@@ -80,9 +80,10 @@ class InMemoryLoginAttempts:
         user.locked_until = None
 
 
-def _repositories(*, users=None, boards=None, stages=None) -> Repositories:
+def _repositories(*, users=None, boards=None, stages=None, default_stages=None) -> Repositories:
     return Repositories(
-        users=users, boards=boards, stages=stages, cards=None, links=None, notes=None
+        users=users, boards=boards, stages=stages, cards=None, links=None, notes=None,
+        default_stages=default_stages,
     )
 
 
@@ -115,10 +116,27 @@ def jwt_secret(monkeypatch) -> str:
 
 @pytest.fixture
 def repos() -> Repositories:
+    class InMemoryDefaultStageRepository:
+        def __init__(self) -> None:
+            self.items = [
+                DefaultStage(name="Відгук", order_index=0),
+                DefaultStage(name="Скринінг", order_index=1),
+                DefaultStage(name="Технічне інтерв'ю", order_index=2),
+                DefaultStage(name="Офер", order_index=3),
+            ]
+
+        def list(self) -> list[DefaultStage]:
+            return sorted(self.items, key=lambda stage: stage.order_index)
+
+        def replace(self, stages: list[DefaultStage]) -> list[DefaultStage]:
+            self.items = stages
+            return stages
+
     return _repositories(
         users=InMemoryUserRepository(),
         boards=InMemoryRepository(),
         stages=InMemoryRepository(),
+        default_stages=InMemoryDefaultStageRepository(),
     )
 
 
@@ -281,8 +299,9 @@ def test_register_creates_board_with_default_stages_in_order(repos):
     [board] = repos.boards.items.values()
     assert board.owner_id == response.user.id
     stages = sorted(repos.stages.items.values(), key=lambda s: s.order_index)
-    assert [s.name for s in stages] == DEFAULT_STAGE_NAMES
-    assert [s.order_index for s in stages] == list(range(len(DEFAULT_STAGE_NAMES)))
+    configured = repos.default_stages.list()
+    assert [s.name for s in stages] == [stage.name for stage in configured]
+    assert [s.order_index for s in stages] == list(range(len(configured)))
     assert all(s.board_id == board.id for s in stages)
 
 

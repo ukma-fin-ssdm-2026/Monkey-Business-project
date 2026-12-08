@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .db import LoginAttempts, Repos
-from .domain import DEFAULT_STAGE_NAMES, Board, Stage, User
+from .domain import Board, Stage, User
 from .errors import (
     ConflictError,
     ForbiddenError,
@@ -106,8 +106,11 @@ def register(payload: RegisterRequest, repos: Repos) -> TokenResponse:
         )
     )
     board = repos.boards.add(Board(owner_id=user.id))
-    for order_index, name in enumerate(DEFAULT_STAGE_NAMES):
-        repos.stages.add(Stage(board_id=board.id, name=name, order_index=order_index))
+    if repos.default_stages is not None:
+        for order_index, stage in enumerate(repos.default_stages.list()):
+            repos.stages.add(
+                Stage(board_id=board.id, name=stage.name, order_index=order_index)
+            )
     return _issue_token(user)
 
 

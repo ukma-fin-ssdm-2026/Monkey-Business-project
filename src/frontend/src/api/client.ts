@@ -32,6 +32,8 @@ import type {
   StageCreate,
   StageOut,
   StageUpdate,
+  DefaultStageOut,
+  DefaultStageReplace,
   TokenResponse,
 } from "./types";
 
@@ -207,6 +209,12 @@ export const api = {
     ),
   deleteStage: (boardId: string, stageId: string) =>
     request<void>("DELETE", `/v1/boards/${boardId}/stages/${stageId}`),
+
+  // --- admin default stages ---
+  listDefaultStages: () =>
+    request<DefaultStageOut[]>("GET", "/v1/admin/default-stages"),
+  replaceDefaultStages: (payload: DefaultStageReplace) =>
+    request<DefaultStageOut[]>("PUT", "/v1/admin/default-stages", payload),
 
   // --- cards ---
   listCards: (boardId: string, limit = 100, offset = 0, status?: CardOut["status"]) =>
