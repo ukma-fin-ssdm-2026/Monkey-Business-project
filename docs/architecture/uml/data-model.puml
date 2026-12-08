@@ -1,7 +1,7 @@
 @startuml data-model
 ' Використання ШІ: Claude — генерація ER-моделі (PlantUML) за Project-Description.md,
 ' requirements.md (FR-001–FR-026) та traceability-matrix.md, з урахуванням ADR-002 (PostgreSQL).
-' Верифікація: сутності, ключі та звʼязки звірені вручну з FR/NFR і user-stories.md;
+' Верифікація: сутності, ключі та зв'язки звірені вручну з FR/NFR і user-stories.md;
 ' персональні/чутливі поля позначені та перевірені вручну.
 ' Оновлення 08.12.2026 (Claude Code): додано card_moves — історію переходів карток
 ' між етапами для аналітики US-006 (FR-019–FR-021). Верифікація: звірено з міграцією 0007.
@@ -57,7 +57,7 @@ note bottom of default_stages
   Загальносистемний шаблон (FR-024).
   При створенні нової дошки записи
   копіюються у **stages** — прямого
-  FK-звʼязку з boards немає.
+  FK-зв'язку з boards немає.
 end note
 
 entity "stages" as stages {
@@ -169,7 +169,7 @@ entity "ticket_messages" as ticket_messages {
   created_at : TIMESTAMP
 }
 
-' ===================== Звʼязки =====================
+' ===================== Зв'язки =====================
 
 users     ||--o|  boards         : "власник\n(1 кандидат : 0..1 дошка)"
 boards    ||--|{  stages         : "має етапи"
