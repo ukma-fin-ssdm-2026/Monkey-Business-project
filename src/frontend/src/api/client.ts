@@ -6,11 +6,16 @@
  * Верифікація: Кожен виклик звірено зі сигнатурою відповідного роутера
  * (метод, шлях, тіло, статус 204 для DELETE); e2e не ганяно (бекенд не
  * піднімався в цій сесії), перевірено типами (tsc) і продакшн-білдом.
+ * Використання ШІ: Copilot — додано типізовані виклики списку користувачів
+ * і блокування/розблокування FR-023.
+ * Верифікація: Увійшов як адміністратор, відкрив список і в Network
+ * перевірив GET-запит, PATCH після блокування та оновлення статусу в UI.
  */
 
 import type {
   AcceptInvitationRequest,
   AcceptInvitationResponse,
+  AdminUserListResponse,
   BoardMentorOut,
   BoardOut,
   CardCreate,
@@ -35,6 +40,8 @@ import type {
   DefaultStageOut,
   DefaultStageReplace,
   TokenResponse,
+  UserOut,
+  UserStatusUpdate,
 } from "./types";
 
 // У dev-режимі Vite проксіює /v1 та /health на бекенд (vite.config.ts),
@@ -215,6 +222,13 @@ export const api = {
     request<DefaultStageOut[]>("GET", "/v1/admin/default-stages"),
   replaceDefaultStages: (payload: DefaultStageReplace) =>
     request<DefaultStageOut[]>("PUT", "/v1/admin/default-stages", payload),
+  listAdminUsers: (limit = 10, offset = 0) =>
+    request<AdminUserListResponse>(
+      "GET",
+      `/v1/admin/users?limit=${limit}&offset=${offset}`,
+    ),
+  updateAdminUserStatus: (userId: string, payload: UserStatusUpdate) =>
+    request<UserOut>("PATCH", `/v1/admin/users/${userId}`, payload),
 
   // --- cards ---
   listCards: (boardId: string, limit = 100, offset = 0, status?: CardOut["status"]) =>

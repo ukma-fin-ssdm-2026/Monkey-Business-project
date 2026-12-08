@@ -16,6 +16,10 @@
 його підключення до набору репозиторіїв для FR-024.
 Claude Code — протокол ReminderRepository для нагадувань (FR-016);
 верифікація: tests/test_reminder_repository.py.
+Використання ШІ: Copilot — додано протокол пагінованого списку користувачів
+для FR-023.
+Верифікація: У Swagger UI перевірив, що список повертається сторінками в
+стабільному порядку, а загальна кількість і offset узгоджені між сторінками.
 """
 
 from __future__ import annotations
@@ -56,6 +60,8 @@ class UserRepository(Repository[User], Protocol):
     def get_by_email(self, email: str) -> Optional[User]: ...
 
     def get_for_update(self, user_id: UUID) -> Optional[User]: ...
+
+    def list_users(self, *, limit: int, offset: int) -> tuple[list[User], int]: ...
 
 
 class LoginAttemptRepository(Protocol):

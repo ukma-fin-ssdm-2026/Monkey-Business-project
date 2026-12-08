@@ -4,6 +4,10 @@
 генерації OpenAPI моделей та стандартизації повідомлень про помилки.
 Верифікація: Усі типи даних та обмеження (Field) перевірені вручну на
 відповідність вимогам проєкту, узгоджено командою.
+Використання ШІ: Copilot — додано схеми безпечної відповіді списку адмінів та
+запиту для зміни статусу облікового запису (FR-023).
+Верифікація: У Swagger UI перевірив поля списку й відповіді зміни статусу:
+пагінацію, email/роль/статус та відсутність пароля чи його хешу.
 
 Pydantic-схеми API.
 
@@ -98,6 +102,23 @@ class UserOut(BaseModel):
     email: EmailStr
     role: UserRole
     is_active: bool
+
+
+class AdminUserOut(UserOut):
+    created_at: datetime
+
+
+class UserStatusUpdate(BaseModel):
+    is_active: bool = Field(
+        ...,
+        description="Новий статус облікового запису: true — доступний, false — заблокований",
+        examples=[False],
+    )
+
+
+class AdminUserListResponse(BaseModel):
+    items: list[AdminUserOut]
+    pagination: PaginationMeta
 
 
 class TokenResponse(BaseModel):
@@ -331,8 +352,19 @@ class CardLinkOut(BaseModel):
 
 
 class DefaultStageInput(BaseModel):
-    name: str = Field(..., min_length=1, max_length=100)
-    order_index: int = Field(..., ge=0)
+    name: str = Field(
+        ...,
+        min_length=1,
+        max_length=100,
+        description="Назва стандартного етапу",
+        examples=["Скринінг"],
+    )
+    order_index: int = Field(
+        ...,
+        ge=0,
+        description="Позиція етапу в послідовності",
+        examples=[0],
+    )
 
     @field_validator("name")
     @classmethod
@@ -343,15 +375,39 @@ class DefaultStageInput(BaseModel):
 
 
 class DefaultStageOut(BaseModel):
-    id: UUID
-    name: str
-    order_index: int
+    id: UUID = Field(
+        ...,
+        description="Ідентифікатор стандартного етапу",
+        examples=["3fa85f64-5717-4562-b3fc-2c963f66afa6"],
+    )
+    name: str = Field(..., description="Назва стандартного етапу", examples=["Відгук"])
+    order_index: int = Field(
+        ...,
+        description="Позиція етапу в послідовності",
+        examples=[0],
+    )
 
     model_config = {"from_attributes": True}
 
 
 class DefaultStageReplace(BaseModel):
-    stages: list[DefaultStageInput]
+    stages: list[DefaultStageInput] = Field(
+        ...,
+        description="Новий набір стандартних етапів у потрібному порядку",
+    )
+
+    model_config = {
+        "json_schema_extra": {
+            "examples": [
+                {
+                    "stages": [
+                        {"name": "Відгук", "order_index": 0},
+                        {"name": "Скринінг", "order_index": 1},
+                    ]
+                }
+            ]
+        }
+    }
 
     @model_validator(mode="after")
     def names_must_be_unique(self) -> "DefaultStageReplace":

@@ -4,15 +4,20 @@
  * та повної заміни стандартних етапів (FR-024).
  * Верифікація: У браузері змінив, додав, видалив і переставив етапи, зберіг
  * набір; після реєстрації кандидата перевірив його етапи на новій дошці.
+ * Використання ШІ: Copilot — додано перехід між адмінськими сторінками FR-023.
+ * Верифікація: На сторінці етапів натиснув «Користувачі», а потім
+ * «Стандартні етапи» й перевірив перехід в обидва боки.
  */
 
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { api, formatApiError } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import type { DefaultStageOut } from "../api/types";
 
 export function AdminStagesPage() {
   const { logout } = useAuth();
+  const navigate = useNavigate();
   const [stages, setStages] = useState<DefaultStageOut[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -65,6 +70,9 @@ export function AdminStagesPage() {
       <header className="board-topbar">
         <h1>Стандартні етапи</h1>
         <div className="board-topbar-actions">
+          <button className="secondary" type="button" onClick={() => navigate("/admin/users")}>
+            Користувачі
+          </button>
           <button className="secondary" type="button" onClick={logout}>Вийти</button>
         </div>
       </header>

@@ -3011,7 +3011,9 @@ paths:
     get:
       tags:
       - Admin
-      summary: List Default Stages
+      summary: Список стандартних етапів
+      description: Повертає впорядкований глобальний набір етапів, який копіюється
+        на дошки нових кандидатів (FR-024). Доступно лише адміністратору.
       operationId: list_default_stages
       responses:
         '200':
@@ -3023,12 +3025,73 @@ paths:
                   $ref: '#/components/schemas/DefaultStageOut'
                 type: array
                 title: Response List Default Stages
+              examples:
+                default_stages:
+                  summary: Поточний набір стандартних етапів
+                  value:
+                  - id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    name: Відгук
+                    order_index: 0
+                  - id: a2b3c4d5-e6f7-4890-a123-4567890abcde
+                    name: Скринінг
+                    order_index: 1
+        '401':
+          description: Потрібна автентифікація
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                unauthorized:
+                  summary: Потрібен Bearer-токен
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Потрібен Bearer-токен
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+        '403':
+          description: Недостатньо прав
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                forbidden:
+                  summary: Перегляд стандартних етапів доступний лише адміністратору
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Перегляд стандартних етапів доступний лише адміністратору
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+        '422':
+          description: Невалідні дані запиту
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                validation_error:
+                  summary: Запит містить невалідні поля
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Запит містить невалідні поля
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#validation
       security:
       - HTTPBearer: []
     put:
       tags:
       - Admin
-      summary: Replace Default Stages
+      summary: Заміна стандартних етапів
+      description: Повністю замінює глобальний набір етапів для нових дошок (FR-024).
+        Порядок визначає `order_index`; назви мають бути непорожніми та унікальними.
+        Існуючі дошки не змінюються.
       operationId: replace_default_stages
       requestBody:
         content:
@@ -3051,14 +3114,298 @@ paths:
                   $ref: '#/components/schemas/DefaultStageOut'
                 type: array
                 title: Response Replace Default Stages
-        '422':
-          description: Validation Error
+              examples:
+                replaced_stages:
+                  summary: Збережений набір стандартних етапів
+                  value:
+                  - id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    name: Відгук
+                    order_index: 0
+                  - id: a2b3c4d5-e6f7-4890-a123-4567890abcde
+                    name: Скринінг
+                    order_index: 1
+        '401':
+          description: Потрібна автентифікація
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                unauthorized:
+                  summary: Потрібен Bearer-токен
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Потрібен Bearer-токен
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+        '403':
+          description: Недостатньо прав
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                forbidden:
+                  summary: Змінювати стандартні етапи може лише адміністратор
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Змінювати стандартні етапи може лише адміністратор
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+        '422':
+          description: Невалідні дані запиту
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                validation_error:
+                  summary: Запит містить невалідні поля
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Запит містить невалідні поля
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#validation
       security:
       - HTTPBearer: []
+  /v1/admin/users:
+    get:
+      tags:
+      - Admin
+      summary: Список користувачів
+      description: 'Повертає список користувачів із пагінацією за зсувом (FR-023).
+        У відповіді є лише публічні дані: ідентифікатор, email, роль, статус облікового
+        запису та дата створення. За замовчуванням — 10 користувачів на сторінці,
+        максимум — 100.'
+      operationId: list_users
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: Кількість користувачів на сторінці (макс. 100)
+          examples:
+          - 10
+          default: 10
+          title: Limit
+        description: Кількість користувачів на сторінці (макс. 100)
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          description: Зсув від початку списку
+          examples:
+          - 0
+          default: 0
+          title: Offset
+        description: Зсув від початку списку
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserListResponse'
+              examples:
+                user_page:
+                  summary: Перша сторінка користувачів
+                  value:
+                    items:
+                    - id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                      email: candidate@example.com
+                      role: candidate
+                      is_active: true
+                      created_at: '2026-12-01T10:00:00Z'
+                    pagination:
+                      limit: 10
+                      offset: 0
+                      total: 25
+        '401':
+          description: Потрібна автентифікація
+          content:
+            application/json:
+              examples:
+                unauthorized:
+                  summary: Потрібен Bearer-токен
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Потрібен Bearer-токен
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Недостатньо прав
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  summary: Перегляд списку доступний лише адміністратору
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Перегляд списку доступний лише адміністратору
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Невалідні дані запиту
+          content:
+            application/json:
+              examples:
+                validation_error:
+                  summary: Запит містить невалідні поля
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Запит містить невалідні поля
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#validation
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/admin/users/{user_id}:
+    patch:
+      tags:
+      - Admin
+      summary: Блокування або розблокування користувача
+      description: 'Встановлює статус облікового запису (FR-023). `is_active: false`
+        блокує користувача, `true` відновлює доступ. Адміністратор не може заблокувати
+        власний обліковий запис.'
+      operationId: update_user_status
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Ідентифікатор користувача
+          examples:
+          - 3fa85f64-5717-4562-b3fc-2c963f66afa6
+          title: User Id
+        description: Ідентифікатор користувача
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserStatusUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserOut'
+              examples:
+                blocked_user:
+                  summary: Обліковий запис заблоковано
+                  value:
+                    id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                    email: candidate@example.com
+                    role: candidate
+                    is_active: false
+        '401':
+          description: Потрібна автентифікація
+          content:
+            application/json:
+              examples:
+                unauthorized:
+                  summary: Потрібен Bearer-токен
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Потрібен Bearer-токен
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Недостатньо прав
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  summary: Недостатньо прав для виконання цієї дії
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Недостатньо прав для виконання цієї дії
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Користувача не знайдено
+          content:
+            application/json:
+              examples:
+                not_found:
+                  summary: Користувача не знайдено
+                  value:
+                    error:
+                      code: NOT_FOUND
+                      message: Користувача не знайдено
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Невалідні параметри запиту
+          content:
+            application/json:
+              examples:
+                validation_error:
+                  summary: Запит містить невалідні поля
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Запит містить невалідні поля
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#validation
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Конфлікт із поточним станом ресурсу
+          content:
+            application/json:
+              examples:
+                conflict:
+                  summary: Адміністратор не може заблокувати власний обліковий запис
+                  value:
+                    error:
+                      code: CONFLICT
+                      message: Адміністратор не може заблокувати власний обліковий
+                        запис
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /health:
     get:
       tags:
@@ -3141,6 +3488,47 @@ components:
       - message
       - board_id
       title: AcceptInvitationResponse
+    AdminUserListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AdminUserOut'
+          type: array
+          title: Items
+        pagination:
+          $ref: '#/components/schemas/PaginationMeta'
+      type: object
+      required:
+      - items
+      - pagination
+      title: AdminUserListResponse
+    AdminUserOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        email:
+          type: string
+          format: email
+          title: Email
+        role:
+          $ref: '#/components/schemas/UserRole'
+        is_active:
+          type: boolean
+          title: Is Active
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - email
+      - role
+      - is_active
+      - created_at
+      title: AdminUserOut
     BoardAccess:
       type: string
       enum:
@@ -3734,10 +4122,16 @@ components:
           maxLength: 100
           minLength: 1
           title: Name
+          description: Назва стандартного етапу
+          examples:
+          - Скринінг
         order_index:
           type: integer
           minimum: 0.0
           title: Order Index
+          description: Позиція етапу в послідовності
+          examples:
+          - 0
       type: object
       required:
       - name
@@ -3749,12 +4143,21 @@ components:
           type: string
           format: uuid
           title: Id
+          description: Ідентифікатор стандартного етапу
+          examples:
+          - 3fa85f64-5717-4562-b3fc-2c963f66afa6
         name:
           type: string
           title: Name
+          description: Назва стандартного етапу
+          examples:
+          - Відгук
         order_index:
           type: integer
           title: Order Index
+          description: Позиція етапу в послідовності
+          examples:
+          - 0
       type: object
       required:
       - id
@@ -3768,10 +4171,17 @@ components:
             $ref: '#/components/schemas/DefaultStageInput'
           type: array
           title: Stages
+          description: Новий набір стандартних етапів у потрібному порядку
       type: object
       required:
       - stages
       title: DefaultStageReplace
+      examples:
+      - stages:
+        - name: Відгук
+          order_index: 0
+        - name: Скринінг
+          order_index: 1
     ErrorBody:
       properties:
         code:
@@ -3837,15 +4247,6 @@ components:
       - error
       title: ErrorResponse
       description: Єдиний каркас помилки для всіх кінцевих точок API.
-    HTTPValidationError:
-      properties:
-        detail:
-          items:
-            $ref: '#/components/schemas/ValidationError'
-          type: array
-          title: Detail
-      type: object
-      title: HTTPValidationError
     InviteMentorRequest:
       properties:
         email:
@@ -4080,32 +4481,19 @@ components:
       - mentor
       - admin
       title: UserRole
-    ValidationError:
+    UserStatusUpdate:
       properties:
-        loc:
-          items:
-            anyOf:
-            - type: string
-            - type: integer
-          type: array
-          title: Location
-        msg:
-          type: string
-          title: Message
-        type:
-          type: string
-          title: Error Type
-        input:
-          title: Input
-        ctx:
-          type: object
-          title: Context
+        is_active:
+          type: boolean
+          title: Is Active
+          description: 'Новий статус облікового запису: true — доступний, false —
+            заблокований'
+          examples:
+          - false
       type: object
       required:
-      - loc
-      - msg
-      - type
-      title: ValidationError
+      - is_active
+      title: UserStatusUpdate
   securitySchemes:
     HTTPBearer:
       type: http
