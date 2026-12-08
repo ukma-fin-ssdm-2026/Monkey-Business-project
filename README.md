@@ -100,6 +100,7 @@
 
 - [Результати й відтворення](./docs/validation/nfr-review.md): вибрані пункти 10, 11, 15, 17, 18, 28, 29, 30 із review; 100 карток / 20 користувачів, p95 CRUD, адаптивність від 360 px та автоматизований час першої картки.
 - `npm run test:nfr` у `src/frontend`; окремий ручний [workflow NFR](./.github/workflows/nfr.yml). Вимірювання потребують тестової БД і конфігурації API, зазначених у звіті.
+- [Робота без мережі (REL-2)](./docs/validation/offline.md): черга переміщень карток в IndexedDB і Service Worker; браузерний тест `e2e/nfr/offline.spec.ts`.
 - [Доступність розгорнутого API (REL-1)](./docs/validation/uptime.md): правило Prometheus і дашборд Grafana «Доступність API» за 7 днів; скрипт [`measure_uptime.py`](./scripts/measure_uptime.py) для разової перевірки ззовні.
 
 ## Аналітика CI/CD — Лаб10
