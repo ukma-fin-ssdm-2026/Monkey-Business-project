@@ -43,6 +43,11 @@ export function createMemoryStore(): QueueStore {
 const DB_NAME = "tib-offline";
 const STORE_NAME = "moves";
 
+// IndexedDB reports failures as DOMException | null; promises should reject with an Error.
+function storageError(cause: DOMException | null): Error {
+  return new Error(cause ? `${cause.name}: ${cause.message}` : "Помилка IndexedDB");
+}
+
 function createIndexedDbStore(factory: IDBFactory): QueueStore {
   const open = () =>
     new Promise<IDBDatabase>((resolve, reject) => {
@@ -51,7 +56,7 @@ function createIndexedDbStore(factory: IDBFactory): QueueStore {
         request.result.createObjectStore(STORE_NAME, { keyPath: "id", autoIncrement: true });
       };
       request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
+      request.onerror = () => reject(storageError(request.error));
     });
 
   async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
@@ -61,8 +66,8 @@ function createIndexedDbStore(factory: IDBFactory): QueueStore {
         const transaction = db.transaction(STORE_NAME, mode);
         const request = work(transaction.objectStore(STORE_NAME));
         transaction.oncomplete = () => resolve(request.result);
-        transaction.onerror = () => reject(transaction.error);
-        transaction.onabort = () => reject(transaction.error);
+        transaction.onerror = () => reject(storageError(transaction.error));
+        transaction.onabort = () => reject(storageError(transaction.error));
       });
     } finally {
       db.close();
