@@ -3,6 +3,10 @@
  * Застосування: Створення стилів для фронтенду
  * Верифікація: Перевірено вручну відображення всіх стилів
  * Використання ШІ: Claude Code — стилі банера нагадувань (.banner-reminder).
+ * Використання ШІ: GitHub Copilot — додано адаптивні стилі дашборда та воронки
+ * аналітики (FR-019–FR-021).
+ * Верифікація: У браузері переглянув сторінку аналітики на вузькому й
+ * широкому екрані та звірив читабельність чисел і смуг етапів.
  */
 
 
@@ -273,12 +277,131 @@ label {
   gap: 12px;
 }
 
+/* --- analytics --- */
+
+.analytics-page {
+  min-height: 100vh;
+}
+
+.analytics-content {
+  max-width: 900px;
+  margin: 24px auto;
+  padding: 0 20px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.analytics-filters {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) repeat(2, minmax(140px, 1fr));
+  gap: 12px;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.analytics-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.analytics-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+}
+
+.analytics-summary-card strong {
+  color: var(--text);
+  font-size: 28px;
+}
+
+.analytics-funnel {
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.analytics-funnel h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.analytics-caption {
+  margin: 8px 0 16px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.funnel-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.funnel-stage {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.funnel-conversion {
+  margin: 12px 0 6px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.funnel-stage-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 5px;
+  font-size: 14px;
+}
+
+.funnel-bar-track {
+  height: 24px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #ebecf0;
+}
+
+.funnel-bar {
+  height: 100%;
+  min-width: 2px;
+  border-radius: 4px;
+  background: var(--primary);
+  transition: width 180ms ease;
+}
+
 /* --- board layout --- */
 
 .board-page {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+}
+
+.analytics-filters {
+  grid-template-columns: 1fr;
+}
+
+.analytics-content {
+  padding-right: 12px;
+  padding-left: 12px;
+}
+
+.analytics-summary {
+  grid-template-columns: 1fr;
 }
 
 .board-topbar {
@@ -872,6 +995,15 @@ button.danger-text:hover {
 }
 
 @media (max-width: 600px) {
+  .analytics-filters {
+    grid-template-columns: 1fr;
+  }
+
+  .analytics-content {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
   .board-topbar {
     padding: 12px;
   }

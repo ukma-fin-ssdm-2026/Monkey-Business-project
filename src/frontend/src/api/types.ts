@@ -10,6 +10,10 @@
  * користувачів FR-023.
  * Верифікація: В адмінській таблиці звірив email, роль, дату та статус
  * користувачів із відповіддю API й перевірив, що дія відповідає статусу.
+ * Використання ШІ: GitHub Copilot — додано TypeScript-типи періоду та
+ * результату аналітики, включно з показниками воронки (FR-019–FR-021).
+ * Верифікація: У браузері звірив назви й значення полів JSON-відповіді
+ * аналітики з типами, що використовує сторінка.
  */
 
 export type UserRole = "candidate" | "mentor" | "admin";
@@ -115,6 +119,22 @@ export interface PaginationMeta {
 export interface CardListResponse {
   items: CardOut[];
   pagination: PaginationMeta;
+}
+
+export interface AnalyticsStageOut {
+  stage_id: string;
+  stage_name: string;
+  order_index: number;
+  card_count: number;
+  conversion_rate: number | null;
+}
+
+export interface AnalyticsOut {
+  from_date: string;
+  to_date: string;
+  active_count: number;
+  closed_count: number;
+  stages: AnalyticsStageOut[];
 }
 
 export interface StageOut {
