@@ -6,9 +6,14 @@ docs/validation/test-plan.md (власник дошки, ментор із пр�
 Верифікація: Прогін pytest проти PostgreSQL 16 і 17 у Docker.
 
 Тести працюють з окремою базою з TEST_DATABASE_URL: схема створюється
-міграціями Alembic, а перед кожним тестом усі таблиці очищуються. Тому не
+міграціями Alembic, а перед кожним тестом усі таблиці, крім довідкової
+default_stages, очищуються. Тому не
 вказуйте тут адресу бази, дані якої потрібні. Без TEST_DATABASE_URL тести
 пропускаються; у CI їх запускає .github/workflows/lab07-card-order.yml.
+
+Використання ШІ: Claude Code — виключено default_stages з очищення таблиць,
+бо без засіяних міграцією 0005 етапів нова дошка створювалась порожньою
+(регресія після FR-024). Верифікація: прогін workflow Lab07 у CI.
 """
 
 from __future__ import annotations
@@ -67,7 +72,13 @@ def engine() -> Iterator[Engine]:
 
 @pytest.fixture(autouse=True)
 def clean_tables(engine: Engine) -> None:
-    tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
+    # default_stages holds reference data seeded by migration 0005 (FR-024);
+    # truncating it leaves newly registered boards without stages.
+    tables = ", ".join(
+        table.name
+        for table in Base.metadata.sorted_tables
+        if table.name != "default_stages"
+    )
     with engine.begin() as connection:
         connection.execute(text(f"TRUNCATE {tables} CASCADE"))
 
