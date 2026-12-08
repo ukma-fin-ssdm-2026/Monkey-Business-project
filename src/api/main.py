@@ -92,7 +92,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Tech Interview Board API",
-    version="0.1.8",
+    version="0.2.0",
     description="REST API для трекера підготовки до технічних співбесід (Code-First).",
     lifespan=lifespan,
     docs_url="/api-docs",

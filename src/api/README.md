@@ -1,5 +1,25 @@
 # Запуск API
 
+## AI-асистент (FR-022)
+
+`POST /v1/boards/{board_id}/cards/{card_id}/ai-questions` генерує питання
+співбесіди через Gemini й зберігає їх як нотатку картки з джерелом `ai`.
+Виклик доступний власнику-кандидату та адміністратору.
+
+- У середовищі процесу API задайте `GEMINI_API_KEY` (також підтримується
+  `GOOGLE_API_KEY`). Ключ зберігайте поза репозиторієм.
+- `GEMINI_MODEL` необов'язкова; типова модель — `gemini-3.1-flash-lite`.
+- Для Docker Compose додайте до `services.api.environment` у власному
+  `compose.override.yaml` запис `GEMINI_API_KEY: ${GEMINI_API_KEY:?GEMINI_API_KEY must be set}`,
+  задайте значення в `.env` і виконайте
+  `docker compose -f docker-compose.yml -f compose.override.yaml up -d --build`.
+  Сам `.env` без запису
+  в конфігурації Compose не передає ключ у контейнер.
+- В Azure передайте ключ через секрет Container App — [deployment.md](../../docs/deployment.md#api).
+- Без ключа або при недоступності провайдера API відповідає `503`.
+  Серверний тайм-аут Gemini — 60 с, спільний клієнтський — 10 с;
+  тривала генерація може продовжуватися після помилки у браузері.
+
 ## Початковий обліковий запис адміністратора (FR-023)
 
 Після запуску бази даних і застосування міграцій створіть адміністратора з
@@ -148,3 +168,5 @@ claude mcp get interview-board   # Status: ✔ Connected
 ```bash
 curl -H "Authorization: Bearer <access_token>" http://localhost:3000/v1/boards
 ```
+
+Оновлення фінального релізу 08.12.2026 — **Використання ШІ:** Codex; узгодження документації з кодом, версії та посилань на артефакти. Верифікація: перевірка локальних посилань і версій, генерація OpenAPI та цільові перевірки.
