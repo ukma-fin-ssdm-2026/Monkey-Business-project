@@ -32,7 +32,7 @@ flowchart LR
     api["Azure Container Apps, план Consumption<br/>mb-api: FastAPI + Uvicorn,<br/>NGINX, Prometheus, Grafana<br/>North Europe"]
     pg[("Azure Database for PostgreSQL<br/>Flexible Server B1ms, PostgreSQL 17<br/>North Europe")]
     acr[("Azure Container Registry<br/>mbacrnsydorchuk")]
-    mail["Mailtrap, режим sandbox"]
+    mail["Mailtrap Email Sending<br/>домен interviewboard.app"]
     job["Container Apps Job mb-backup<br/>щодня: pg_dump + шифрування age"]
     r2[("Cloudflare R2<br/>бакет mb-db-backups")]
 
@@ -47,7 +47,7 @@ flowchart LR
     api -->|"HTTPS API"| mail
 ```
 
-Браузер завантажує SPA зі Static Web Apps і далі звертається до API напряму. API працює на іншому origin, тому потрібен CORS. API підключається до PostgreSQL через TLS, а листи-запрошення менторам надсилає через Mailtrap.
+Браузер завантажує SPA зі Static Web Apps і далі звертається до API напряму. API працює на іншому origin, тому потрібен CORS. API підключається до PostgreSQL через TLS, а листи-запрошення менторам і нагадування про дедлайни надсилає через Mailtrap з адреси `noreply@interviewboard.app`.
 
 ## Ресурси Azure
 
@@ -78,7 +78,13 @@ PostgreSQL розміщено в North Europe, бо Free Trial не дозвол
 | `DATABASE_URL` | секрет `db-url` | `postgresql+psycopg://<адмін>:<пароль>@mb-pg-nsydorchuk.postgres.database.azure.com:5432/interview_board?sslmode=require` |
 | `JWT_SECRET` | секрет `jwt-secret` | випадковий ключ підпису токенів (`openssl rand -hex 32`) |
 | `FRONTEND_URL` | звичайна змінна | `https://www.interviewboard.app` — база посилань у листах-запрошеннях |
-| `MAILTRAP_API_TOKEN` | секрет `mailtrap` | токен Mailtrap API з доступом до sandbox-скриньки `4439163`; без нього запрошення менторів завершуються помилкою |
+| `MAILTRAP_API_TOKEN` | секрет `mailtrap` | токен Mailtrap API з доступом до домену відправки `interviewboard.app`; без нього запрошення менторів завершуються помилкою, а нагадування не надсилаються |
+| `MAILTRAP_SANDBOX` | звичайна змінна | `false` — листи доходять до реальних адрес ([Відправка справжніх листів](#відправка-справжніх-листів-mailtrap)); `true` — у тестову скриньку Mailtrap |
+| `MAILTRAP_INBOX_ID` | звичайна змінна | потрібна лише при `MAILTRAP_SANDBOX=true`: ідентифікатор тестової скриньки (`4439163`) |
+| `MAIL_FROM_EMAIL` | звичайна змінна | `noreply@interviewboard.app` — адреса відправника; домен має бути підтверджений у Mailtrap |
+| `MAIL_FROM_NAME` | звичайна змінна | `Interview Board` — ім'я відправника |
+| `REMINDERS_ENABLED` | звичайна змінна | `true` вмикає планувальник нагадувань (FR-016); потребує постійної репліки (`--min-replicas 1`) |
+| `REMINDER_INTERVAL_MINUTES` | звичайна змінна | як часто планувальник перевіряє дедлайни, хвилин |
 
 Значення секретів зберігаються лише в Azure, у репозиторії їх немає. Пароль адміністратора БД зберігає власник підписки.
 
@@ -426,7 +432,7 @@ az role assignment create --assignee <email>@ukma.edu.ua --role Contributor \
 ## Відомі обмеження
 
 - **Розгортання не запускається саме**: workflow `deploy-azure.yml` треба запустити вручну після злиття в `main`.
-- **Mailtrap у режимі sandbox**: листи-запрошення потрапляють у тестову скриньку Mailtrap (`inbox_id=4439163`), а не на реальну пошту ментора.
+- **Безкоштовний план Mailtrap** обмежує кількість листів на місяць; коли ліміт вичерпано, запрошення повертають 503, а нагадування повторюються на наступних запусках планувальника.
 - **Резервне копіювання використовує обліковий запис адміністратора БД**: окремої ролі лише для читання (`pg_read_all_data`) не створено. Той самий пароль уже має контейнер API.
 - **Про невдалу резервну копію ніхто не сповіщає**: статус запусків треба переглядати вручну (`az containerapp job execution list`); правил сповіщень у Prometheus і Grafana немає.
 - **Журнали не зберігаються** (розділ [Журнали та діагностика](#журнали-та-діагностика)).
@@ -497,6 +503,31 @@ az role assignment create --assignee <email>@ukma.edu.ua --role Contributor \
    az containerapp secret set -g $RG -n mb-api --secrets "mailtrap=<токен>"
    az containerapp update -g $RG -n mb-api --set-env-vars MAILTRAP_API_TOKEN=secretref:mailtrap
    ```
+
+   Щоб листи доходили до реальних адрес, далі виконати кроки розділу [Відправка справжніх листів](#відправка-справжніх-листів-mailtrap).
+
+### Відправка справжніх листів (Mailtrap)
+
+У режимі sandbox (`MAILTRAP_SANDBOX=true`) Mailtrap складає всі листи в тестову скриньку `4439163`, і до адресатів вони не доходять. Для справжньої відправки код змінювати не потрібно: `src/api/mailer.py` і запрошення менторів при `MAILTRAP_SANDBOX=false` надсилають листи через Mailtrap Email Sending API.
+
+1. У Mailtrap: **Sending Domains → Add Domain** → `interviewboard.app`.
+2. Записи, які показує Mailtrap (підтвердження домену, SPF, DKIM, DMARC), додати в DNS домену на name.com. Наявний запис `CNAME www` не змінювати.
+3. Натиснути **Verify** і дочекатися статусу «Verified»; якщо Mailtrap попросить, пройти перевірку відповідності (compliance check) для домену.
+4. **Settings → API Tokens → Add Token**: дати токену доступ до домену `interviewboard.app` (за потреби й до sandbox-скриньки, щоб повернутися в sandbox без зміни токена).
+5. Оновити секрет і змінні контейнера; `update` створює нову ревізію, тож новий токен підхоплюється одразу:
+
+   ```bash
+   az containerapp secret set -g $RG -n mb-api --secrets "mailtrap=<новий токен>"
+   az containerapp update -g $RG -n mb-api --container-name mb-api      --set-env-vars MAILTRAP_SANDBOX=false MAIL_FROM_EMAIL=noreply@interviewboard.app      --remove-env-vars MAILTRAP_INBOX_ID
+   ```
+
+6. Перевірка: на https://www.interviewboard.app запросити ментора на свою реальну адресу; для нагадувань — створити картку з дедлайном менш ніж за 24 години й дочекатися наступного запуску планувальника. Помилки відправки видно в журналах (`az containerapp logs show -g $RG -n mb-api --container mb-api`).
+
+Повернення в sandbox:
+
+```bash
+az containerapp update -g $RG -n mb-api --container-name mb-api   --set-env-vars MAILTRAP_SANDBOX=true MAILTRAP_INBOX_ID=4439163
+```
 
 Особливості актуальної версії Azure CLI, виявлені під час налаштування:
 - прапорця `--high-availability` більше немає (HA за замовчуванням вимкнено);
