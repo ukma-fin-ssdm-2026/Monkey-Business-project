@@ -5,6 +5,10 @@
 Верифікація: Перевірено вручну через Swagger UI працездатність усіх ендпоінтів та
 формат відповідей, узгоджено командою.
 
+Використання ШІ: Claude Code — запис історії переміщень (card_moves) при
+створенні картки та її переміщенні між етапами (US-006).
+Верифікація: tests/test_card_moves.py.
+
 Ресурс: Vacancy Cards (`/boards/{board_id}/cards`).
 
 Покриває FR-004–FR-010 (створення, редагування, переміщення, видалення картки
@@ -23,7 +27,7 @@ from fastapi import APIRouter, Path, Query, status
 
 from ..auth import CandidateOrAdmin, CurrentUser
 from ..db import Repos
-from ..domain import Card, CardLink, CardNote, utcnow
+from ..domain import Card, CardLink, CardMoveRecord, CardNote, User, utcnow
 from ..errors import NotFoundError, error_responses
 from ..repositories.base import Repositories
 from ..schemas import (
@@ -45,6 +49,30 @@ def _require_card(repos: Repositories, board_id: UUID, card_id: UUID) -> Card:
     if card is None or card.board_id != board_id:
         raise NotFoundError(f"Картку {card_id} на дошці {board_id} не знайдено")
     return card
+
+
+def _record_move(
+    repos: Repositories,
+    card: Card,
+    from_stage_id: Optional[UUID],
+    to_stage_id: UUID,
+    user: User,
+) -> None:
+    """Пише перехід в історію (US-006); у тестах із неповним набором
+    репозиторіїв історії може не бути."""
+
+    card_moves = getattr(repos, "card_moves", None)
+    if card_moves is None:
+        return
+    card_moves.add(
+        CardMoveRecord(
+            card_id=card.id,
+            board_id=card.board_id,
+            from_stage_id=from_stage_id,
+            to_stage_id=to_stage_id,
+            moved_by=user.id,
+        )
+    )
 
 
 def _require_stage(repos: Repositories, board_id: UUID, stage_id: UUID) -> None:
@@ -209,6 +237,7 @@ def create_card(
             **data,
         )
     )
+    _record_move(repos, card, None, card.stage_id, user)
     for url in payload.links:
         repos.links.add(CardLink(card_id=card.id, url=str(url)))
     for note in payload.notes:
@@ -344,4 +373,6 @@ def move_card(
         for index, item in enumerate(items):
             if item.id == card.id or item.position_index != index:
                 repos.cards.save(replace(item, position_index=index))
+    if card.stage_id != payload.stage_id:
+        _record_move(repos, card, card.stage_id, payload.stage_id, user)
     return CardOut.model_validate(moved)

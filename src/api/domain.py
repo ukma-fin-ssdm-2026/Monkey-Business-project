@@ -6,6 +6,8 @@
 
 Використання ШІ: Claude Code — додано ReminderLog і DueReminder для нагадувань
 про дедлайн (FR-016). Верифікація: тести tests/test_reminder_repository.py.
+Claude Code — CardMoveRecord для історії переміщень карток (US-006);
+верифікація: tests/test_card_moves.py.
 
 Доменні сутності — прості dataclass без залежності від бази даних чи ORM.
 Роутери та автентифікація працюють лише з ними, тому заміна сховища не
@@ -145,3 +147,21 @@ class DueReminder:
 
     card: Card
     recipient_email: str
+
+
+@dataclass(kw_only=True)
+class CardMoveRecord:
+    """Перехід картки між етапами (US-006, база для аналітики FR-019–FR-021).
+
+    `from_stage_id` порожній для першого запису, коли картку створено на
+    етапі `to_stage_id`. Посилання на етапи й автора стають порожніми, якщо
+    етап або користувача видалено, але сам перехід лишається в історії.
+    """
+
+    card_id: UUID
+    board_id: UUID
+    from_stage_id: Optional[UUID]
+    to_stage_id: Optional[UUID]
+    moved_by: Optional[UUID] = None
+    id: UUID = field(default_factory=uuid4)
+    moved_at: datetime = field(default_factory=utcnow)

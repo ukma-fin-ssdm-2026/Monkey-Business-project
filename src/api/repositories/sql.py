@@ -26,6 +26,8 @@ API проти PostgreSQL у Docker Compose.
 Використання ШІ: Claude Code — таблиця reminder_log і SqlReminderRepository
 для нагадувань про дедлайн (FR-016). Верифікація: tests/test_reminder_repository.py
 (SQLite в пам'яті), міграція 0006.
+Claude Code — таблиця card_moves і SqlCardMoveRepository (історія переміщень
+карток, US-006). Верифікація: tests/test_card_moves.py, міграція 0007.
 """
 
 from __future__ import annotations
@@ -66,6 +68,7 @@ from ..domain import (
     BoardMentor,
     Card,
     CardLink,
+    CardMoveRecord,
     CardNote,
     Comment,
     DefaultStage,
@@ -226,6 +229,27 @@ class CommentRow(Base):
     author_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     content: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime]
+
+
+class CardMoveRow(Base):
+    __tablename__ = "card_moves"
+    __table_args__ = (Index("ix_card_moves_board_moved_at", "board_id", "moved_at"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    card_id: Mapped[UUID] = mapped_column(
+        ForeignKey("cards.id", ondelete="CASCADE"), index=True
+    )
+    board_id: Mapped[UUID] = mapped_column(ForeignKey("boards.id", ondelete="CASCADE"))
+    from_stage_id: Mapped[Optional[UUID]] = mapped_column(
+        ForeignKey("stages.id", ondelete="SET NULL")
+    )
+    to_stage_id: Mapped[Optional[UUID]] = mapped_column(
+        ForeignKey("stages.id", ondelete="SET NULL")
+    )
+    moved_by: Mapped[Optional[UUID]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    moved_at: Mapped[datetime]
 
 
 class ReminderLogRow(Base):
@@ -552,6 +576,19 @@ class SqlCommentRepository(_SqlRepository[Comment]):
         return [self._to_entity(row) for row in rows]
 
 
+class SqlCardMoveRepository(_SqlRepository[CardMoveRecord]):
+    row_type = CardMoveRow
+    entity_type = CardMoveRecord
+
+    def list_for_board(self, board_id: UUID) -> list[CardMoveRecord]:
+        rows = self._session.scalars(
+            select(CardMoveRow)
+            .where(CardMoveRow.board_id == board_id)
+            .order_by(CardMoveRow.moved_at)
+        )
+        return [self._to_entity(row) for row in rows]
+
+
 class SqlReminderRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -619,4 +656,5 @@ def build_repositories(session: Session) -> Repositories:
         mentors=SqlBoardMentorRepository(session),
         comments=SqlCommentRepository(session),
         reminders=SqlReminderRepository(session),
+        card_moves=SqlCardMoveRepository(session),
     )
