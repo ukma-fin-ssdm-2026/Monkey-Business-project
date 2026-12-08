@@ -1,0 +1,20 @@
+{
+  "target_percent": 99.0,
+  "window_days": 7.0,
+  "interval_seconds": 60.0,
+  "first_sample": "2026-12-08T14:25:18+00:00",
+  "last_sample": "2026-12-08T14:39:18+00:00",
+  "observed_hours": 0.23,
+  "window_complete": false,
+  "probes": 15,
+  "failed_probes": 0,
+  "availability_percent": 100.0,
+  "downtime_minutes": 0.0,
+  "no_data_probes": 0,
+  "coverage_percent": 100.0,
+  "longest_outage": null,
+  "longest_gap": null,
+  "median_latency_ms": 270.2,
+  "failures": [],
+  "verdict": "incomplete"
+}

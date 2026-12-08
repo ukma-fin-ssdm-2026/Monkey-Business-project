@@ -1,0 +1,36 @@
+# Інструмент: Claude Code
+# Застосування: перевірка правила interview_board:probe_ok і запитів дашборда
+# «Доступність API» (REL-1) на штучному ряді зі 100 хвилинних опитувань:
+# 5 невдалих і 5 повільніших за 2 с. Вирази мають збігатися з
+# monitoring/grafana/dashboards/availability.json.
+# Верифікація: promtool test rules (команда — docs/validation/uptime.md).
+
+rule_files:
+  - ../rules/availability.yml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'up{job="interview-board", instance="api:8000"}'
+        values: '1x89 0x4 1x4'
+      - series: 'scrape_duration_seconds{job="interview-board", instance="api:8000"}'
+        values: '0.3x9 3x4 0.3x84'
+    promql_expr_test:
+      - expr: '100 * avg_over_time(interview_board:probe_ok[7d])'
+        eval_time: 99m
+        exp_samples:
+          - labels: '{job="interview-board", instance="api:8000"}'
+            value: 90
+      - expr: 'count_over_time(interview_board:probe_ok[7d]) - sum_over_time(interview_board:probe_ok[7d])'
+        eval_time: 99m
+        exp_samples:
+          - labels: '{job="interview-board", instance="api:8000"}'
+            value: 10
+      # 100 вимірювань із 10080 хвилин тижня; множник 100.8 дає ціле число.
+      - expr: '100.8 * max(100 * count_over_time(interview_board:probe_ok[7d]) / (7 * 24 * 60))'
+        eval_time: 99m
+        exp_samples:
+          - labels: '{}'
+            value: 100

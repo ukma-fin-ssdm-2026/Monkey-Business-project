@@ -2,6 +2,9 @@
 # Застосування: Підготовка ревізії mb-api з Prometheus, NGINX і входом Grafana за паролем.
 # Верифікація: Патч сформовано з конфігурації mb-api без застосування.
 # Вхід як admin через /grafana/ та відмову анонімному запиту перевірено локально.
+# Оновлення 08.12.2026 (Claude Code): Grafana за замовчуванням отримує 0.25 vCPU / 0.5 GiB
+# замість 1 vCPU / 2 GiB, щоб довше вкладатися в безкоштовний обсяг Container Apps.
+# Верифікація: локальний контейнер Grafana з такими лімітами — docs/deployment.md.
 
 def env($name; $value): {name: $name, value: $value};
 def secret($name; $ref): {name: $name, secretRef: $ref};
@@ -41,7 +44,11 @@ def image($name): "\($registry)/\($name):\($tag)";
     {
       name: "grafana",
       image: image("mb-grafana"),
-      resources: {cpu: 1.0, memory: "2Gi"},
+      # Необов'язкові --arg grafana_cpu / grafana_memory збільшують ресурси без зміни файла.
+      resources: {
+        cpu: (($ARGS.named.grafana_cpu // "0.25") | tonumber),
+        memory: ($ARGS.named.grafana_memory // "0.5Gi")
+      },
       env: [
         env("PROMETHEUS_URL"; "http://127.0.0.1:9090"),
         env("GF_SERVER_HTTP_ADDR"; "127.0.0.1"),

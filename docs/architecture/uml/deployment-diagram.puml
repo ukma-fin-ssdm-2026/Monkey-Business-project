@@ -6,6 +6,7 @@
 ' керованих сервісах Azure (docs/deployment.md) замість VPS з nginx і Docker Compose;
 ' додано Backup job як Container Apps Job. Верифікація: вузли звірено з ресурсами
 ' з docs/deployment.md, рендер перевірено вручну.
+' Оновлення приміток 08.12.2026 (Claude Code): стан моніторингу звірено з docs/deployment.md.
 
 title Tech Interview Board — діаграма розгортання (виробниче середовище)
 
@@ -84,8 +85,9 @@ bak -left-> db : SQL 5432 (TLS)\n(pg_dump)
 bak -right-> bstore : TB-5: HTTPS 443\n(зашифрований дамп)
 
 note left of mon
-  Моніторинг ще не розгорнуто; де розміщуються
-  його вузли, визначає окреме завдання.
+  Prometheus і Grafana розгорнуто як контейнери
+  в репліці Backend API (docs/deployment.md, FR-026);
+  postgres_exporter ще не розгорнуто.
 end note
 
 note bottom of pgn

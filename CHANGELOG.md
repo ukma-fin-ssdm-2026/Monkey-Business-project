@@ -26,6 +26,12 @@
   скрипт відновлення й локальна перевірка `deploy/backup/test-roundtrip.sh`.
   Workflow `deploy-azure.yml` публікує образ і оновлює завдання Container
   Apps `mb-backup`. Створення завдання — `docs/deployment.md`.
+- Вимірювання доступності для REL-1: правило Prometheus
+  `interview_board:probe_ok` (опитування `/metrics` повернуло 200 за 2 с) і
+  дашборд Grafana «Доступність API» з доступністю, простоєм і покриттям за
+  7 днів; перевірка запитів — `monitoring/prometheus/tests/`. Скрипт
+  `scripts/measure_uptime.py` опитує `/health` ззовні для разової перевірки;
+  тести — `tests/test_measure_uptime.py`. Методика — `docs/validation/uptime.md`.
 
 ### Changed:
 
@@ -36,6 +42,14 @@
   сервісах Azure (Static Web Apps, Container Apps, керований PostgreSQL,
   Container Registry) замість VPS з nginx і Docker Compose; формулювання
   моделі загроз (TB-1, R1, R6) узгоджено з нею.
+- `docs/deployment.md`: ручні кроки публікують образ в Azure Container
+  Registry замість персонального GHCR; Grafana в ревізії з моніторингом
+  отримує 0.25 vCPU / 0.5 GiB замість 1 vCPU / 2 GiB, а
+  `monitoring/azure/mb-api-off.jq` вимикає моніторинг (лише API, масштабування
+  до нуля), щоб вкладатися в безкоштовний обсяг; стан моніторингу в документації
+  (`deployment.md`, `progress.md`, `high-level-design.md`,
+  `quality-attributes.md`, ADR-003) узгоджено з розгорнутими Prometheus і
+  Grafana.
 
 ### Fixed:
 
