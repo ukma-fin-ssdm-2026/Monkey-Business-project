@@ -4,6 +4,25 @@
 
 Інструмент для систематизації пошуку роботи та підготовки до співбесід. В основі - Канбан-дошка, де користувач додає вакансії та переміщує їх між етапами: Відгук, Скринінг, Технічне інтерв'ю, Офер. Система дозволяє зберігати вимоги вакансії, прикріплювати посилання на тестові завдання та вести нотатки з фідбеком від рекрутерів.
 
+## Фінальний захист — 08.12.2026
+
+- [Фінальний звіт](Labs/final-report.md) — реалізовані вимоги, демо-акаунти,
+  сценарій демонстрації, докази якості, внесок команди та обмеження.
+- [Реліз v0.2.0](https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/releases/tag/v0.2.0)
+  і [CHANGELOG](CHANGELOG.md).
+- Індивідуальні рефлексії: [Nikita Dyshlyuk](Labs/reflection_NikitaDyshlyuk.md),
+  [Oleksii Volik](Labs/reflection_oleksii_volik.md),
+  [Mykola Vashchenko](Labs/reflection_mykola.md),
+  [Nazar Sydorchuk](Labs/reflection_nazar.md).
+- [Відео індивідуального внеску Mykola Vashchenko](Labs/final_video_mykola.txt).
+  Для учасників, які виступили на Занятті 11, зараховується запис виступу.
+- [SonarCloud до та після рефакторингу](docs/refactoring/sonarcloud-report.md),
+  [план тестування](docs/validation/test-plan.md),
+  [журнал валідації та огляду ШІ-коду](docs/validation/review-log.md),
+  [звіт про надійність](docs/reliability/reliability-report.md).
+- [Політика використання ШІ — TeamCharter, §9](TeamCharter.md#9-використання-ші).
+  Взаємна оцінка подається кожним учасником окремо через Google-форму курсу.
+
 ## CI Status
 [![CI Test](https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/actions/workflows/ci.yml/badge.svg)](https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/actions/workflows/ci.yml)
 
@@ -78,7 +97,7 @@
 
 ## Тестування — Лаб06
 
-- [Модульні тести](./tests/) і [HTML-звіт покриття](./coverage.xml).
+- [Модульні тести](./tests/) і [XML-звіт покриття](./coverage.xml).
 - [Стратегія тестування](./docs/testing/testing-strategy.md) та [журнал налагодження](./docs/testing/debugging-log.md).
 - Запуск із кореня: `python -m pytest`; генерує HTML/XML і перевіряє поріг 70% для всього `src/api` з урахуванням гілок.
 
@@ -141,3 +160,5 @@
 - **Інструмент:** Claude Code
 - **Застосування:** оновлення таблиці ролей і додавання розділу «Аналітика CI/CD — Лаб10»
 - **Верифікація:** наявність файлів за посиланнями перевірено в репозиторії; розподіл ролей підтвердив відповідальний за документацію
+
+Оновлення фінального релізу 08.12.2026 — **Використання ШІ:** Codex; узгодження документації з кодом, версії та посилань на артефакти. Верифікація: перевірка локальних посилань і версій, генерація OpenAPI та цільові перевірки.
