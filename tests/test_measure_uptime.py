@@ -7,6 +7,7 @@ figures are worked out by hand. AI assistance: Claude Code.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import io
 import json
 
 import pytest
@@ -80,7 +81,7 @@ def test_probe_slow_200_is_down():
     assert sample["error"] == "slower than 2 s"
 
 
-def test_run_probe_keeps_fixed_schedule_and_appends(tmp_path):
+def test_run_probe_keeps_fixed_schedule_and_writes_one_line_per_probe():
     clock = FakeClock()
     started = []
 
@@ -89,27 +90,26 @@ def test_run_probe_keeps_fixed_schedule_and_appends(tmp_path):
         clock.now += 1.5
         return 200
 
-    out = tmp_path / "nested" / "samples.jsonl"
+    out = io.StringIO()
     count = run_probe("http://x/health", out, interval=60, timeout=2, duration=180,
                       sleep=clock.sleep, clock=clock, fetch=fetch)
     assert count == 3
     assert started == [0.0, 60.0, 120.0]
-    assert len(out.read_text().splitlines()) == 3
-
-    run_probe("http://x/health", out, interval=60, timeout=2, duration=60,
-              sleep=clock.sleep, clock=clock, fetch=fetch)
-    assert len(out.read_text().splitlines()) == 4
+    lines = out.getvalue().splitlines()
+    assert len(lines) == 3
+    assert all(json.loads(line)["ok"] for line in lines)
 
 
-def test_load_samples_reads_directories_sorts_and_deduplicates(tmp_path):
-    later, earlier = samples([True, False])[::-1]
-    for name, rows in (("b/run2.jsonl", [later]), ("a/run1.jsonl", [earlier, later])):
-        path = tmp_path / name
-        path.parent.mkdir()
-        path.write_text("".join(
-            json.dumps({k: v for k, v in row.items() if k != "at"}) + "\n" for row in rows
-        ) + "\n")
-    loaded = load_samples([tmp_path])
+def as_jsonl(rows):
+    return "".join(
+        json.dumps({k: v for k, v in row.items() if k != "at"}) + "\n" for row in rows
+    )
+
+
+def test_load_samples_sorts_deduplicates_and_skips_blank_lines():
+    earlier, later = samples([True, False])
+    text = as_jsonl([later]) + "\n" + as_jsonl([earlier, later])
+    loaded = load_samples(io.StringIO(text))
     assert [s["ok"] for s in loaded] == [True, False]
     assert loaded[0]["at"] == START
 
@@ -179,25 +179,23 @@ def test_markdown_states_verdict():
     assert "не виконано" in text
 
 
-def test_report_command_writes_files_and_returns_1_on_fail(tmp_path, capsys):
-    source = tmp_path / "s.jsonl"
-    source.write_text("".join(
-        json.dumps({k: v for k, v in row.items() if k != "at"}) + "\n"
-        for row in samples([True, False])
-    ))
-    code = main(["report", "--samples", str(source),
-                 "--out-json", str(tmp_path / "o" / "r.json"),
-                 "--out-md", str(tmp_path / "o" / "r.md")])
-    assert code == 1
-    assert json.loads((tmp_path / "o" / "r.json").read_text())["availability_percent"] == 50.0
-    assert "50.0 %" in (tmp_path / "o" / "r.md").read_text()
-    assert "50.0 %" in capsys.readouterr().out
+def test_report_command_reads_stdin_and_returns_1_on_fail(monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdin", io.StringIO(as_jsonl(samples([True, False]))))
+    assert main(["report"]) == 1
+    assert "| Доступність | 50.0 % |" in capsys.readouterr().out
 
 
-def test_report_command_without_samples_returns_2(tmp_path):
-    assert main(["report", "--samples", str(tmp_path)]) == 2
+def test_report_command_json_format(monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdin", io.StringIO(as_jsonl(samples([True, True]))))
+    assert main(["report", "--format", "json"]) == 0
+    assert json.loads(capsys.readouterr().out)["availability_percent"] == 100.0
 
 
-def test_probe_command_rejects_non_http_url(tmp_path):
-    assert main(["probe", "--url", "file:///etc/passwd", "--out", str(tmp_path / "x")]) == 2
-    assert not (tmp_path / "x").exists()
+def test_report_command_without_samples_returns_2(monkeypatch):
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    assert main(["report"]) == 2
+
+
+def test_probe_command_rejects_non_http_url(capsys):
+    assert main(["probe", "--url", "file:///etc/passwd"]) == 2
+    assert capsys.readouterr().out == ""

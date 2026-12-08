@@ -4,6 +4,9 @@ Method (docs/api/quality-attributes.md, section "Надійність"): one pro
 minute; a probe is "up" only if it returns 200 within 2 seconds.
 Usage: docs/validation/uptime.md.
 
+Samples go to stdout and are read from stdin, so the script never opens a
+path taken from its arguments; the shell does the redirection.
+
 AI assistance: Claude Code (implementation and tests). Python 3.11+,
 standard library only.
 """
@@ -13,7 +16,6 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timedelta, timezone
 import json
-from pathlib import Path
 import sys
 import time
 from urllib.error import HTTPError
@@ -59,38 +61,33 @@ def probe_once(url, timeout, fetch=fetch_status, clock=time.monotonic, now=None)
 def run_probe(url, out, interval, timeout, duration, sleep=time.sleep,
               clock=time.monotonic, **probe_kwargs):
     """Probe on a fixed schedule (start + k * interval) so that slow probes do
-    not stretch the spacing. Each sample is flushed, so a cancelled job still
-    leaves usable data."""
-    out.parent.mkdir(parents=True, exist_ok=True)
+    not stretch the spacing. Each sample is flushed, so an interrupted run
+    still leaves usable data."""
     start = clock()
     count = 0
-    with out.open("a", encoding="utf-8") as handle:
-        while True:
-            sample = probe_once(url, timeout, clock=clock, **probe_kwargs)
-            handle.write(json.dumps(sample) + "\n")
-            handle.flush()
-            count += 1
-            next_at = start + count * interval
-            if next_at - start >= duration:
-                return count
-            delay = next_at - clock()
-            if delay > 0:
-                sleep(delay)
+    while True:
+        sample = probe_once(url, timeout, clock=clock, **probe_kwargs)
+        out.write(json.dumps(sample) + "\n")
+        out.flush()
+        count += 1
+        next_at = start + count * interval
+        if next_at - start >= duration:
+            return count
+        delay = next_at - clock()
+        if delay > 0:
+            sleep(delay)
 
 
-def load_samples(paths):
-    """Read samples from files and directories; duplicates by timestamp are dropped."""
-    files = []
-    for path in map(Path, paths):
-        files.extend(sorted(path.rglob("*.jsonl")) if path.is_dir() else [path])
+def load_samples(lines):
+    """Parse JSONL samples; order is restored and duplicates by timestamp are
+    dropped, so several concatenated files are fine."""
     by_time = {}
-    for file in files:
-        for line in file.read_text(encoding="utf-8").splitlines():
-            if not line.strip():
-                continue
-            sample = json.loads(line)
-            sample["at"] = datetime.fromisoformat(sample["ts"]).astimezone(UTC)
-            by_time.setdefault(sample["at"], sample)
+    for line in lines:
+        if not line.strip():
+            continue
+        sample = json.loads(line)
+        sample["at"] = datetime.fromisoformat(sample["ts"]).astimezone(UTC)
+        by_time.setdefault(sample["at"], sample)
     return [by_time[key] for key in sorted(by_time)]
 
 
@@ -198,20 +195,17 @@ def parse_args(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
 
-    probe = commands.add_parser("probe", help="probe the URL and append samples to a JSONL file")
+    probe = commands.add_parser("probe", help="probe the URL and print JSONL samples to stdout")
     probe.add_argument("--url", required=True)
-    probe.add_argument("--out", type=Path, required=True)
     probe.add_argument("--interval", type=float, default=60.0, help="seconds between probes")
     probe.add_argument("--timeout", type=float, default=2.0, help="seconds; slower is down")
     probe.add_argument("--duration-min", type=float, default=345.0)
 
-    report = commands.add_parser("report", help="summarize sample files")
-    report.add_argument("--samples", nargs="+", required=True, help="JSONL files or directories")
+    report = commands.add_parser("report", help="summarize JSONL samples read from stdin")
+    report.add_argument("--format", choices=("md", "json"), default="md")
     report.add_argument("--interval", type=float, default=60.0)
     report.add_argument("--window-days", type=float, default=7.0)
     report.add_argument("--target", type=float, default=TARGET_PERCENT)
-    report.add_argument("--out-json", type=Path)
-    report.add_argument("--out-md", type=Path)
     return parser.parse_args(argv)
 
 
@@ -222,26 +216,22 @@ def main(argv=None):
             print("--url must be http(s)", file=sys.stderr)
             return 2
         count = run_probe(
-            args.url, args.out, args.interval, args.timeout, args.duration_min * 60
+            args.url, sys.stdout, args.interval, args.timeout, args.duration_min * 60
         )
-        print(f"{count} probes written to {args.out}")
+        print(f"{count} probes done", file=sys.stderr)
         return 0
 
     try:
         summary = summarize(
-            load_samples(args.samples), args.interval, args.window_days, args.target
+            load_samples(sys.stdin), args.interval, args.window_days, args.target
         )
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2
-    markdown = to_markdown(summary)
-    if args.out_json:
-        args.out_json.parent.mkdir(parents=True, exist_ok=True)
-        args.out_json.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    if args.out_md:
-        args.out_md.parent.mkdir(parents=True, exist_ok=True)
-        args.out_md.write_text(markdown, encoding="utf-8")
-    print(markdown, end="")
+    if args.format == "json":
+        print(json.dumps(summary, indent=2))
+    else:
+        print(to_markdown(summary), end="")
     return 1 if summary["verdict"] == "fail" else 0
 
 

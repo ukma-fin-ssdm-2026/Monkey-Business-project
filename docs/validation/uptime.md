@@ -45,9 +45,11 @@ docker run --rm -v "$PWD/monitoring/prometheus:/p:ro" --entrypoint promtool \
 ```sh
 python scripts/measure_uptime.py probe \
   --url https://mb-api.calmmeadow-96006ddf.northeurope.azurecontainerapps.io/health \
-  --out samples/local.jsonl --duration-min 15
-python scripts/measure_uptime.py report --samples samples
+  --duration-min 15 > samples.jsonl
+python scripts/measure_uptime.py report < samples.jsonl
 ```
+
+Скрипт пише виміри в стандартний вивід і читає їх зі стандартного вводу, тож сам не відкриває шляхів з аргументів. `report --format json` друкує зведення як JSON; кілька файлів можна з'єднати через `cat`.
 
 Тести: `python -m pytest tests/test_measure_uptime.py --no-cov`.
 
@@ -66,4 +68,4 @@ python scripts/measure_uptime.py report --samples samples
 
 - **Інструмент:** Claude Code.
 - **Застосування:** правило Prometheus, дашборд Grafana, скрипт разової перевірки з тестами та цей документ.
-- **Верифікація:** `promtool test rules` для [`availability.test.yml`](../../monitoring/prometheus/tests/availability.test.yml) пройшов у контейнері `prom/prometheus:v3.5.0`; образ `monitoring/prometheus` зібрано локально (збірка виконує `promtool check rules`); `tests/test_measure_uptime.py` (16 тестів) пройшли; скрипт прогнано проти розгорнутого `/health`. Дашборд у Grafana не відкривався — ні локально, ні в Azure; оновлені образи в Azure не розгорнуто.
+- **Верифікація:** `promtool test rules` для [`availability.test.yml`](../../monitoring/prometheus/tests/availability.test.yml) пройшов у контейнері `prom/prometheus:v3.5.0`; образ `monitoring/prometheus` зібрано локально (збірка виконує `promtool check rules`); `tests/test_measure_uptime.py` (17 тестів) пройшли; скрипт прогнано проти розгорнутого `/health`. Дашборд у Grafana не відкривався — ні локально, ні в Azure; оновлені образи в Azure не розгорнуто.
