@@ -11,6 +11,10 @@
  * Верифікація: Увійшов як адмін і перевірив перенаправлення до налаштувань;
  * змінив, додав, видалив і переставив етапи, зберіг їх, зареєстрував
  * кандидата й перевірив набір на його новій дошці.
+ * Використання ШІ: GitHub Copilot — додано захищений маршрут /analytics лише
+ * для кандидатів (FR-019–FR-021).
+ * Верифікація: Увійшов під кандидатом і ментором та звірив, що маршрут
+ * аналітики відкривається лише кандидату.
  */
 
 import { Navigate, Route, Routes } from "react-router-dom";
@@ -23,6 +27,7 @@ import { BoardPage } from "./pages/BoardPage";
 import { InvitationPage } from "./pages/InvitationPage";
 import { AdminStagesPage } from "./pages/AdminStagesPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
+import { AnalyticsPage } from "./pages/AnalyticsPage";
 
 export default function App() {
   return (
@@ -41,6 +46,16 @@ export default function App() {
         >
           <Route path="/board/setup" element={<BoardSetupPage />} />
           <Route path="/board" element={<BoardPage />} />
+        </Route>
+        <Route
+          element={
+            <ProtectedRoute
+              allowedRoles={["candidate"]}
+              redirectTo="/board"
+            />
+          }
+        >
+          <Route path="/analytics" element={<AnalyticsPage />} />
         </Route>
         <Route
           element={

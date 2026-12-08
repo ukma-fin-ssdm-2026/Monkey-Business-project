@@ -17,6 +17,10 @@
 Claude Code — протокол ReminderRepository для нагадувань (FR-016);
 верифікація: tests/test_reminder_repository.py.
 Claude Code — протокол CardMoveRepository для історії переміщень (US-006).
+Використання ШІ: GitHub Copilot — додано контракт запиту карток за дошкою й
+діапазоном `created_at` для аналітичної когорти (FR-019–FR-021).
+Верифікація: Звірив сигнатуру `list_created_between` з SQL-реалізацією та
+викликом аналітичного роутера.
 Використання ШІ: Copilot — додано протокол пагінованого списку користувачів
 для FR-023.
 Верифікація: У Swagger UI перевірив, що список повертається сторінками в
@@ -104,6 +108,10 @@ class CardRepository(Repository[Card], Protocol):
     ) -> list[Card]: ...
 
     def count_in_stage(self, stage_id: UUID) -> int: ...
+
+    def list_created_between(
+        self, board_id: UUID, start: datetime, end: datetime
+    ) -> list[Card]: ...
 
 
 class CardLinkRepository(Repository[CardLink], Protocol):

@@ -12,6 +12,11 @@ API-тести перевірили їхню доступність та авт�
 Використання ШІ: Claude Code — запуск і зупинка планувальника нагадувань
 у lifespan (FR-016, REL-3). Верифікація: tests/test_reminders.py.
 
+Використання ШІ: GitHub Copilot — підключено роутер аналітики до версійованого
+API (FR-019–FR-021).
+Верифікація: У Swagger UI перевірив, що GET-запит аналітики доступний під
+префіксом /v1 і має схему відповіді AnalyticsOut.
+
 Використання ШІ (Лаб09): Codex — обробка файлової помилки експорту
 OpenAPI під час запуску (R10); перевірка ін'єкцією збою в reliability-тестах.
 """
@@ -26,6 +31,7 @@ from pathlib import Path
 from .errors import register_error_handlers
 from . import auth, db, metrics, reminders
 from .routers import (
+    analytics as analytics_router,
     boards,
     card_links,
     card_notes,
@@ -100,6 +106,7 @@ app.add_middleware(metrics.RequestMetricsMiddleware, api_prefix=API_PREFIX)
 app.include_router(metrics.router)
 
 app.include_router(boards.router, prefix=API_PREFIX)
+app.include_router(analytics_router.router, prefix=API_PREFIX)
 app.include_router(stages.router, prefix=API_PREFIX)
 app.include_router(cards.router, prefix=API_PREFIX)
 app.include_router(card_links.router, prefix=API_PREFIX)

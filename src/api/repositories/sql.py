@@ -28,6 +28,11 @@ API проти PostgreSQL у Docker Compose.
 (SQLite в пам'яті), міграція 0006.
 Claude Code — таблиця card_moves і SqlCardMoveRepository (історія переміщень
 карток, US-006). Верифікація: tests/test_card_moves.py, міграція 0007.
+
+Використання ШІ: GitHub Copilot — додано фільтрацію карток за включним UTC
+діапазоном створення та індекс для аналітичної когорти (FR-019–FR-021).
+Верифікація: У PostgreSQL звірив результати вибірки для дат на межах діапазону
+та переконався, що план запиту може використовувати індекс дошки й дати.
 """
 
 from __future__ import annotations
@@ -157,6 +162,7 @@ class CardRow(Base):
         Index(
             "ix_cards_board_stage_position", "board_id", "stage_id", "position_index"
         ),
+        Index("ix_cards_board_created_at", "board_id", "created_at"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -493,6 +499,20 @@ class SqlCardRepository(_SqlRepository[Card]):
             .select_from(CardRow)
             .where(CardRow.stage_id == stage_id)
         )
+
+    def list_created_between(
+        self, board_id: UUID, start: datetime, end: datetime
+    ) -> list[Card]:
+        rows = self._session.scalars(
+            select(CardRow)
+            .where(
+                CardRow.board_id == board_id,
+                CardRow.created_at >= start,
+                CardRow.created_at < end,
+            )
+            .order_by(CardRow.created_at, CardRow.id)
+        )
+        return [self._to_entity(row) for row in rows]
 
 
 class SqlCardLinkRepository(_SqlRepository[CardLink]):

@@ -2,9 +2,45 @@
 
 Формат моделі: **ER-модель** (сутності, атрибути, зв'язки, кардинальність) — обрано відповідно до архітектурного рішення [ADR-002](decisions/ADR-002.md), яке фіксує PostgreSQL як реляційну базу даних проєкту.
 
-Діаграма: [`uml/data-model.puml`](uml/data-model.puml) (рендер нижче).
+Повна ER-діаграма: [`uml/data-model.puml`](uml/data-model.puml). Схема історії переходів:
 
-![ER-модель даних Tech Interview Board](uml/data-model.png)
+```mermaid
+erDiagram
+  BOARDS ||--|{ STAGES : has
+  BOARDS ||--o{ CARDS : owns
+  STAGES ||--o{ CARDS : contains
+  CARDS ||--o{ CARD_MOVES : tracks
+  BOARDS ||--o{ CARD_MOVES : groups
+  STAGES o|--o{ CARD_MOVES : from_or_to
+  USERS o|--o{ CARD_MOVES : moved_by
+
+  CARD_MOVES {
+    uuid id PK
+    uuid card_id FK
+    uuid board_id FK
+    uuid from_stage_id
+    uuid to_stage_id
+    uuid moved_by
+    datetime moved_at
+  }
+  CARDS {
+    uuid id PK
+    datetime created_at
+    string status
+  }
+  STAGES {
+    uuid id PK
+    int order_index
+  }
+  BOARDS {
+    uuid id PK
+  }
+  USERS {
+    uuid id PK
+  }
+```
+
+`from_stage_id`, `to_stage_id` і `moved_by` — nullable зовнішні ключі з `ON DELETE SET NULL`, щоб зберігати історію після видалення пов'язаних сутностей.
 
 ## Які ключові функції покриває модель
 
@@ -17,8 +53,8 @@
 | 5 | Запрошення ментора та його обмежений доступ (FR-012, FR-014, FR-015) | `board_mentors` |
 | 6 | Коментарі ментора до картки (FR-013) | `comments` |
 | 7 | Нагадування про дедлайни (FR-016–FR-018) | `cards` (поля `deadline`, `notifications_enabled`), `reminder_log` |
-| 8 | Звернення в підтримку (FR-025) | `support_tickets`, `ticket_messages` |
-| 9 | Аналітика конверсії між етапами (US-006, FR-019–FR-021) | `card_moves`, `cards`, `stages` |
+| 8 | Аналітика активних/закритих карток і конверсії етапів (FR-019–FR-021) | `cards`, `stages`, `card_moves` |
+| 9 | Звернення в підтримку (FR-025) | `support_tickets`, `ticket_messages` |
 
 
 
@@ -40,6 +76,12 @@
 | `card_moves` | `id` | Історія переходів картки між етапами для аналітики конверсії (US-006). Запис додається при створенні картки (`from_stage_id` порожній) і при кожному переміщенні в інший етап; перестановка в межах етапу не записується. Посилання на етап і автора стають порожніми після їх видалення, сам перехід лишається |
 | `support_tickets` | `id` | Звернення в підтримку |
 | `ticket_messages` | `id` | Листування в межах одного звернення (початкове повідомлення + відповіді) |
+
+### `card_moves`
+
+Таблиця зберігає початковий етап картки та кожне її реальне переміщення між етапами. Поля: `id`, `card_id`, `board_id`, nullable `from_stage_id`, `to_stage_id`, `moved_by` та `moved_at`; індекси — `(card_id)` і `(board_id, moved_at)`. Перестановка картки всередині етапу не створює події; видалення картки або дошки каскадно видаляє її записи історії.
+
+Під час міграції для наявних карток створюється початковий запис на поточному етапі з часом створення картки. Попередні переходи не відновлюються. Після міграції створення та кожне реальне переміщення записуються як окремі події в тій самій транзакції, що й операція з карткою. Зовнішні ключі на етапи та автора використовують `ON DELETE SET NULL`, тож сам запис переходу зберігається після видалення цих сутностей.
 
 ## Ключові звʼязки та кардинальність
 

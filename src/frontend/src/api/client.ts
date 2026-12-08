@@ -10,11 +10,16 @@
  * і блокування/розблокування FR-023.
  * Верифікація: Увійшов як адміністратор, відкрив список і в Network
  * перевірив GET-запит, PATCH після блокування та оновлення статусу в UI.
+ * Використання ШІ: GitHub Copilot — додано типізований запит аналітики з
+ * параметрами board_id, from_date та to_date (FR-019–FR-021).
+ * Верифікація: У вкладці Network звірив шлях запиту, обидві дати й отриманий
+ * JSON із відповіддю endpoint аналітики.
  */
 
 import type {
   AcceptInvitationRequest,
   AcceptInvitationResponse,
+  AnalyticsOut,
   AdminUserListResponse,
   BoardMentorOut,
   BoardOut,
@@ -202,6 +207,11 @@ export const api = {
 
   // --- boards ---
   listMyBoards: () => request<BoardOut[]>("GET", "/v1/boards"),
+  getAnalytics: (boardId: string, fromDate: string, toDate: string) =>
+    request<AnalyticsOut>(
+      "GET",
+      `/v1/boards/${boardId}/analytics?from_date=${encodeURIComponent(fromDate)}&to_date=${encodeURIComponent(toDate)}`,
+    ),
 
   // --- stages ---
   listStages: (boardId: string) =>

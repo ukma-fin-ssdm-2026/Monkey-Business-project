@@ -19,11 +19,16 @@ Pydantic-схеми API.
 порожніх, задовгих та дубльованих назв (FR-024).
 Верифікація: Вручну змінив, додав, видалив і переставив етапи в інтерфейсі,
 зберіг набір і перевірив його на дошці нового кандидата.
+
+Використання ШІ: GitHub Copilot — додано схеми періоду запиту й відповіді
+аналітики з описом статусів, етапів і відсотка конверсії (FR-019–FR-021).
+Верифікація: У Swagger UI звірив поля та типи схеми AnalyticsOut із фактичною
+відповіддю для періоду з картками на кількох етапах.
 """
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 from typing import Optional
 from uuid import UUID
@@ -321,6 +326,70 @@ class CardListResponse(BaseModel):
     items: list[CardOut] = Field(..., description="Картки поточної сторінки")
     pagination: PaginationMeta = Field(
         ..., description="Параметри пагінації та загальна кількість"
+    )
+
+
+class AnalyticsPeriod(BaseModel):
+    from_date: date = Field(
+        ...,
+        description=(
+            "Початок включного періоду створення карток у форматі YYYY-MM-DD "
+            "(UTC); формує когорту для звіту."
+        ),
+        examples=["2026-12-01"],
+    )
+    to_date: date = Field(
+        ...,
+        description=(
+            "Кінець включного періоду створення карток у форматі YYYY-MM-DD "
+            "(UTC); формує когорту для звіту."
+        ),
+        examples=["2026-12-08"],
+    )
+
+    @model_validator(mode="after")
+    def validate_order(self) -> "AnalyticsPeriod":
+        if self.from_date > self.to_date:
+            raise ValueError("from_date не може бути пізніше за to_date")
+        return self
+
+
+class AnalyticsStageOut(BaseModel):
+    stage_id: UUID = Field(..., description="Ідентифікатор етапу дошки")
+    stage_name: str = Field(..., description="Назва етапу")
+    order_index: int = Field(..., description="Порядок етапу у воронці")
+    card_count: int = Field(
+        ..., description="Унікальні картки когорти, що досягли цього чи пізнішого етапу"
+    )
+    conversion_rate: Optional[float] = Field(
+        default=None,
+        description=(
+            "Конверсія з попереднього етапу у відсотках; null для першого етапу "
+            "або якщо на попередньому етапі немає карток"
+        ),
+    )
+
+
+class AnalyticsOut(BaseModel):
+    from_date: date = Field(..., description="Початок включного періоду звіту")
+    to_date: date = Field(..., description="Кінець включного періоду звіту")
+    active_count: int = Field(
+        ...,
+        description="Кількість карток когорти з поточним статусом active",
+    )
+    closed_count: int = Field(
+        ...,
+        description=(
+            "Кількість карток когорти з поточним статусом rejected "
+            "або offer_accepted"
+        ),
+    )
+    stages: list[AnalyticsStageOut] = Field(
+        ...,
+        description=(
+            "Етапи у порядку дошки; кількість карток, що досягли цього чи "
+            "пізнішого етапу, і конверсія відносно попереднього етапу."
+        ),
     )
 
 

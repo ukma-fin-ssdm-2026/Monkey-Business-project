@@ -57,6 +57,156 @@ paths:
                       documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#validation
       security:
       - HTTPBearer: []
+  /v1/boards/{board_id}/analytics:
+    get:
+      tags:
+      - Analytics
+      summary: Аналітика карток і конверсії етапів
+      description: Повертає аналітику лише для кандидата-власника дошки. Обов'язкові
+        from_date і to_date — календарні дати YYYY-MM-DD у UTC; обидві межі включні,
+        а from_date має бути не пізніше to_date. Діапазон формує когорту за cards.created_at.
+        active_count і closed_count показують поточні статуси карток цієї когорти
+        (rejected та offer_accepted вважаються закритими). stages повертає всі етапи
+        дошки у порядку order_index; card_count — кількість унікальних карток когорти,
+        що досягли цього етапу або пізнішого за журналом card_moves. conversion_rate
+        — відсоток переходу від попереднього етапу; для першого етапу або нульової
+        кількості на попередньому етапі значення null. Статуси та досягнутий прогрес
+        відображають стан на момент запиту, а не на кінець вибраного періоду (FR-019–FR-021).
+      operationId: get_board_analytics
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: board_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Ідентифікатор дошки кандидата
+          title: Board Id
+        description: Ідентифікатор дошки кандидата
+      - name: from_date
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+          description: Початок включного періоду створення карток у форматі YYYY-MM-DD
+            (UTC); формує когорту для звіту.
+          examples:
+          - '2026-12-01'
+          title: From Date
+        description: Початок включного періоду створення карток у форматі YYYY-MM-DD
+          (UTC); формує когорту для звіту.
+      - name: to_date
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+          description: Кінець включного періоду створення карток у форматі YYYY-MM-DD
+            (UTC); формує когорту для звіту.
+          examples:
+          - '2026-12-08'
+          title: To Date
+        description: Кінець включного періоду створення карток у форматі YYYY-MM-DD
+          (UTC); формує когорту для звіту.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsOut'
+        '401':
+          description: Потрібна автентифікація
+          content:
+            application/json:
+              examples:
+                unauthorized:
+                  summary: Потрібен Bearer-токен
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Потрібен Bearer-токен
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Недостатньо прав
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  summary: Недостатньо прав для виконання цієї дії
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Недостатньо прав для виконання цієї дії
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Дошку не знайдено
+          content:
+            application/json:
+              examples:
+                not_found:
+                  summary: Дошку не знайдено
+                  value:
+                    error:
+                      code: NOT_FOUND
+                      message: Дошку не знайдено
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Некоректний board_id, дата або діапазон дат; from_date має
+            бути не пізніше to_date
+          content:
+            application/json:
+              examples:
+                validation_error:
+                  summary: Запит містить невалідні поля
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Запит містить невалідні поля
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#validation
+                invalid_period:
+                  summary: Дата початку пізніше за дату завершення
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Запит містить невалідні поля
+                      details:
+                      - field: query
+                        message: Value error, from_date не може бути пізніше за to_date
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#validation
+                invalid_date:
+                  summary: Дата не відповідає формату YYYY-MM-DD
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Запит містить невалідні поля
+                      details:
+                      - field: query.from_date
+                        message: Input should be a valid date or datetime, invalid
+                          character in year
+                        provided_value: not-a-date
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#validation
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /v1/boards/{board_id}/stages:
     get:
       tags:
@@ -3529,6 +3679,74 @@ components:
       - is_active
       - created_at
       title: AdminUserOut
+    AnalyticsOut:
+      properties:
+        from_date:
+          type: string
+          format: date
+          title: From Date
+          description: Початок включного періоду звіту
+        to_date:
+          type: string
+          format: date
+          title: To Date
+          description: Кінець включного періоду звіту
+        active_count:
+          type: integer
+          title: Active Count
+          description: Кількість карток когорти з поточним статусом active
+        closed_count:
+          type: integer
+          title: Closed Count
+          description: Кількість карток когорти з поточним статусом rejected або offer_accepted
+        stages:
+          items:
+            $ref: '#/components/schemas/AnalyticsStageOut'
+          type: array
+          title: Stages
+          description: Етапи у порядку дошки; кількість карток, що досягли цього чи
+            пізнішого етапу, і конверсія відносно попереднього етапу.
+      type: object
+      required:
+      - from_date
+      - to_date
+      - active_count
+      - closed_count
+      - stages
+      title: AnalyticsOut
+    AnalyticsStageOut:
+      properties:
+        stage_id:
+          type: string
+          format: uuid
+          title: Stage Id
+          description: Ідентифікатор етапу дошки
+        stage_name:
+          type: string
+          title: Stage Name
+          description: Назва етапу
+        order_index:
+          type: integer
+          title: Order Index
+          description: Порядок етапу у воронці
+        card_count:
+          type: integer
+          title: Card Count
+          description: Унікальні картки когорти, що досягли цього чи пізнішого етапу
+        conversion_rate:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Conversion Rate
+          description: Конверсія з попереднього етапу у відсотках; null для першого
+            етапу або якщо на попередньому етапі немає карток
+      type: object
+      required:
+      - stage_id
+      - stage_name
+      - order_index
+      - card_count
+      title: AnalyticsStageOut
     BoardAccess:
       type: string
       enum:
