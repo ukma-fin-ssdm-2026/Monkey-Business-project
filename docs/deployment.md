@@ -2,7 +2,7 @@
 
 Документ описує, як **Tech Interview Board** розгорнуто зараз і як оновлювати розгортання. Стан на 07.12.2026: версія API `0.1.8`, образ зібрано з коміту `4a0703e` workflow розгортання.
 
-Розгортання відповідає [діаграмі розгортання](architecture/uml/deployment-diagram.puml): застосунок працює на керованих сервісах Azure, тому окремого сервера з nginx і Docker Compose немає — TLS, роздачу статики й перезапуск контейнера забезпечує платформа. Із вузлів діаграми ще не розгорнуто лише моніторинг (окреме завдання); резервне копіювання описано в розділі [Резервні копії](#резервні-копії). Функції застосунку з діаграми, яких ще немає в коді, — Service Worker, APScheduler і виклики LLM API.
+Розгортання відповідає [діаграмі розгортання](architecture/uml/deployment-diagram.puml): застосунок працює на керованих сервісах Azure, тому окремого сервера з nginx і Docker Compose немає — TLS, роздачу статики й перезапуск контейнера забезпечує платформа. Prometheus і Grafana з діаграми працюють у репліці `mb-api` — розділ [Статистика використання (FR-026)](#статистика-використання-fr-026); із вузлів діаграми не розгорнуто лише `postgres_exporter`. Резервне копіювання описано в розділі [Резервні копії](#резервні-копії). Функції застосунку з діаграми, яких ще немає в коді, — Service Worker і виклики LLM API. Планувальник нагадувань APScheduler у коді є й працює лише зі змінною `REMINDERS_ENABLED=true` ([src/api/README.md](../src/api/README.md#нагадування-про-дедлайн-fr-016-fr-018-rel-3)).
 
 ## Публічні адреси
 
@@ -20,6 +20,8 @@
 - CORS-запит до API дозволено з обох адрес фронтенду;
 - реєстрацію, створення дошки й картки та запрошення ментора (лист надходить у скриньку Mailtrap) перевірено вручну в браузері.
 
+Повторна перевірка HTTP-запитами 08.12.2026: `/health` — `200`, `/grafana/login` — `200`, `/metrics` без токена — `401`, тобто ревізію з моніторингом застосовано.
+
 ## Схема
 
 ```mermaid
@@ -27,7 +29,7 @@ flowchart LR
     user["Браузер користувача"]
     dns["DNS name.com<br/>CNAME www"]
     swa["Azure Static Web Apps, план Free<br/>mb-web: React SPA"]
-    api["Azure Container Apps, план Consumption<br/>mb-api: FastAPI + Uvicorn<br/>North Europe"]
+    api["Azure Container Apps, план Consumption<br/>mb-api: FastAPI + Uvicorn,<br/>NGINX, Prometheus, Grafana<br/>North Europe"]
     pg[("Azure Database for PostgreSQL<br/>Flexible Server B1ms, PostgreSQL 17<br/>North Europe")]
     acr[("Azure Container Registry<br/>mbacrnsydorchuk")]
     mail["Mailtrap, режим sandbox"]
@@ -55,7 +57,7 @@ flowchart LR
 |---|---|---|---|
 | `mb-pg-nsydorchuk` | Azure Database for PostgreSQL, Flexible Server | North Europe | Burstable `Standard_B1ms`, 32 GiB, PostgreSQL 17, HA вимкнено, автоматичні резервні копії 7 днів, база `interview_board` |
 | `mb-env` | Container Apps Environment | North Europe | план Consumption, журнали не зберігаються (`--logs-destination none`) |
-| `mb-api` | Container App | North Europe | образ `mbacrnsydorchuk.azurecr.io/mb-api:<короткий SHA>` (його оновлює workflow розгортання), 0.25 vCPU / 0.5 GiB, 0–1 репліка, зовнішній ingress на порт 8000 |
+| `mb-api` | Container App | North Europe | образ `mbacrnsydorchuk.azurecr.io/mb-api:<короткий SHA>` (його оновлює workflow розгортання); після патча з розділу [Статистика використання (FR-026)](#статистика-використання-fr-026) — одна постійна репліка з чотирма контейнерами (`mb-api`, `metrics-proxy`, `prometheus`, `grafana`), сумарно 1.75 vCPU / 3.5 GiB; зовнішній ingress на порт 8000 |
 | `mbacrnsydorchuk` | Container Registry | North Europe | рівень Standard, обліковий запис адміністратора вимкнено; образи API, які публікує workflow розгортання |
 | `mb-deploy` | Керована ідентичність (user-assigned) | North Europe | вхід workflow розгортання через OIDC; Contributor на групу, AcrPush на реєстр |
 | `mb-backup` | Container Apps Job | North Europe | за розкладом `30 2 * * *` (UTC), образ `mbacrnsydorchuk.azurecr.io/mb-backup:<короткий SHA>`, 0.25 vCPU / 0.5 GiB, системна ідентичність для завантаження образу; створено 08.12.2026 — див. [Резервні копії](#резервні-копії) |
@@ -179,19 +181,21 @@ az containerapp registry set -g $RG -n mb-api --server $ACR.azurecr.io --identit
 
 ### Backend
 
-Для публікації образу потрібно увійти в GHCR (`docker login ghcr.io`) з classic-токеном GitHub зі scope `write:packages`. Після злиття змін у `main` локально виконати:
+Образ публікується в той самий Azure Container Registry, що й у workflow; обліковий запис адміністратора реєстру вимкнено, тому вхід — через `az acr login` (потрібен `az login` і право публікації в реєстр). Після злиття змін у `main` локально виконати:
 
 ```bash
 git switch main && git pull
 TAG=$(git rev-parse --short HEAD)
-docker build -t ghcr.io/punguiin/mb-api:$TAG .
-docker push ghcr.io/punguiin/mb-api:$TAG
+az acr login --name mbacrnsydorchuk
+docker build -t mbacrnsydorchuk.azurecr.io/mb-api:$TAG .
+docker push mbacrnsydorchuk.azurecr.io/mb-api:$TAG
 ```
 
 Далі переключити контейнер на новий образ:
 
 ```bash
-az containerapp update -g monkey-business -n mb-api --image ghcr.io/punguiin/mb-api:<TAG>
+az containerapp update -g monkey-business -n mb-api --container-name mb-api \
+  --image mbacrnsydorchuk.azurecr.io/mb-api:<TAG>
 ```
 
 Нова ревізія застосовує міграції під час старту. Для відкату достатньо виконати ту саму команду з попереднім тегом. Список ревізій: `az containerapp revision list -g monkey-business -n mb-api -o table`.
@@ -387,7 +391,7 @@ az role assignment create --assignee <email>@ukma.edu.ua --role Contributor \
 
 | Сервіс | Що безкоштовно |
 |---|---|
-| Container Apps (Consumption) | Щомісяця 180 000 vCPU-с, 360 000 GiB-с і 2 млн запитів, без обмеження строку. Коли реплік нуль, оплата не нараховується. За 0.25 vCPU / 0.5 GiB це близько 200 активних годин на місяць. |
+| Container Apps (Consumption) | Щомісяця 180 000 vCPU-с, 360 000 GiB-с і 2 млн запитів, без обмеження строку. Коли реплік нуль, оплата не нараховується. За 0.25 vCPU / 0.5 GiB це близько 200 активних годин на місяць. Ревізія з моніторингом тримає одну постійну репліку на 1.75 vCPU / 3.5 GiB, тож безкоштовного обсягу вистачає приблизно на 28 годин на місяць, решта оплачується. |
 | PostgreSQL B1ms | 750 год на місяць і 32 GB сховища протягом 12 місяців від створення облікового запису Azure |
 | Static Web Apps | план Free |
 | Підписка pay-as-you-go | Сама підписка безкоштовна, оплачується лише використання понад безкоштовні обсяги вище. Ліміту витрат немає, тому варто мати бюджет зі сповіщенням (Cost Management → Budgets). |
@@ -400,13 +404,13 @@ az role assignment create --assignee <email>@ukma.edu.ua --role Contributor \
 ## Відомі обмеження
 
 - **Розгортання не запускається саме**: workflow `deploy-azure.yml` треба запустити вручну після злиття в `main`.
-- **Два реєстри образів**: workflow `deploy-azure.yml` публікує в `mbacrnsydorchuk.azurecr.io/mb-api`, а ручні кроки з розділу [Backend](#backend) — у персональний публічний `ghcr.io/punguiin/mb-api`, куди може писати лише його власник.
 - **Mailtrap у режимі sandbox**: листи-запрошення потрапляють у тестову скриньку Mailtrap (`inbox_id=4439163`), а не на реальну пошту ментора.
 - **Резервне копіювання використовує обліковий запис адміністратора БД**: окремої ролі лише для читання (`pg_read_all_data`) не створено. Той самий пароль уже має контейнер API.
-- **Про невдалу резервну копію ніхто не сповіщає**: статус запусків треба переглядати вручну (`az containerapp job execution list`), доки не розгорнуто моніторинг.
-- **Журнали не зберігаються**; моніторинг (Prometheus/Grafana з [ADR-003](architecture/decisions/ADR-003.md)) не розгорнуто.
+- **Про невдалу резервну копію ніхто не сповіщає**: статус запусків треба переглядати вручну (`az containerapp job execution list`); правил сповіщень у Prometheus і Grafana немає.
+- **Журнали не зберігаються** (розділ [Журнали та діагностика](#журнали-та-діагностика)).
+- **Моніторинг ([ADR-003](architecture/decisions/ADR-003.md)) розгорнуто частково**: Prometheus і Grafana працюють у тій самій репліці, що й API, тому не бачать її простою, а історія метрик зникає разом із реплікою; `postgres_exporter` не розгорнуто.
 - **Сервер БД має публічну адресу**: firewall пропускає всі IP-адреси Azure, а не лише наші ресурси. Захист — пароль і TLS.
-- **Холодний старт**: перший запит після простою відповідає повільніше.
+- **Холодний старт** можливий лише без ревізії з моніторингом (`minReplicas = 0`): тоді перший запит після простою відповідає повільніше, а планувальник нагадувань не працює, поки реплік нуль.
 - **Домен без `www`** не налаштовано.
 - **PostgreSQL і Container Registry безкоштовні лише 12 місяців** від створення облікового запису Azure; далі сервер B1ms і реєстр оплачуються.
 
@@ -432,7 +436,7 @@ az role assignment create --assignee <email>@ukma.edu.ua --role Contributor \
    az postgres flexible-server db create -g $RG --server-name $PG --name interview_board
    ```
 
-3. Зібрати й опублікувати образ (розділ [Backend](#backend)) і зробити пакет у GHCR публічним.
+3. Створити реєстр командою `az acr create` з блоку «Одноразове налаштування реєстру» розділу [Автоматичне розгортання](#автоматичне-розгортання-github-actions), потім зібрати й опублікувати образ (перша команда розділу [Backend](#backend)).
 
 4. Створити API:
 
@@ -441,11 +445,13 @@ az role assignment create --assignee <email>@ukma.edu.ua --role Contributor \
    az containerapp env create -g $RG -n mb-env -l $LOC --logs-destination none
    DBURL="postgresql+psycopg://<адмін>:$PGPASS@$PG.postgres.database.azure.com:5432/interview_board?sslmode=require"
    az containerapp create -g $RG -n mb-api --environment mb-env \
-     --image ghcr.io/punguiin/mb-api:<TAG> --target-port 8000 --ingress external \
+     --image mcr.microsoft.com/k8se/quickstart:latest --target-port 8000 --ingress external \
      --cpu 0.25 --memory 0.5Gi --min-replicas 0 --max-replicas 1 \
      --secrets "db-url=$DBURL" "jwt-secret=$(openssl rand -hex 32)" \
      --env-vars DATABASE_URL=secretref:db-url JWT_SECRET=secretref:jwt-secret
    ```
+
+   Застосунок створюється з тимчасовим публічним образом: до створення в нього ще немає системної ідентичності з правом завантажувати образи з реєстру. Далі виконати решту блоку «Одноразове налаштування реєстру» (ролі та `az containerapp registry set`) і перемкнути `mb-api` на свій образ другою командою розділу [Backend](#backend).
 
 5. Створити фронтенд, налаштувати CORS і домен:
 
@@ -495,3 +501,4 @@ az role assignment create --assignee <email>@ukma.edu.ua --role Contributor \
   - після переходу на pay-as-you-go 07.12.2026 `/health`, вхід через API і головну сторінку перевірено HTTP-запитами;
   - workflow `deploy-azure.yml`: YAML розібрано локально, shell-кроки перевірено через `bash -n`, крок розгортання прогнано локально з підставними `docker` і `az`; робочий запуск 07.12.2026 на коміті `4a0703e` завершився успішно: після нього `/openapi.json` віддає версію `0.1.8`, а `Last-Modified` головної сторінки збігається з часом запуску. Додані пізніше кроки образу резервного копіювання перевірено лише локально;
   - розділ «Резервні копії»: цикл «копія → відновлення» пройдено локально скриптом `deploy/backup/test-roundtrip.sh` (рядок `BACKUP_ROUNDTRIP_OK`). Завдання Container Apps створено командами з цього розділу 08.12.2026; перший запуск проти керованого PostgreSQL завантажив зашифрований об'єкт у Cloudflare R2 (перевірено в панелі R2). Навчальне відновлення цієї копії в локальний PostgreSQL 17 виконано 08.12.2026 (`RESTORE_OK`, 6 рядків у `users`); відновлення безпосередньо в керований сервер не перевірялося.
+  - оновлення 08.12.2026: ручні кроки переведено з GHCR на Azure Container Registry, стан моніторингу узгоджено з розділом FR-026. Наявність Grafana й `/metrics` перевірено HTTP-запитами 08.12.2026; команди `az acr login`, `az containerapp update --container-name` і створення `mb-api` з тимчасовим образом у цій редакції не виконувалися; кількість реплік і ресурси ревізії взято з `monitoring/azure/mb-api.jq`, а не з виводу `az`.
