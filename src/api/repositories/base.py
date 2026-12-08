@@ -14,6 +14,8 @@
 
 Використання ШІ: GitHub Copilot — додано протокол DefaultStageRepository та
 його підключення до набору репозиторіїв для FR-024.
+Claude Code — протокол ReminderRepository для нагадувань (FR-016);
+верифікація: tests/test_reminder_repository.py.
 """
 
 from __future__ import annotations

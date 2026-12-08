@@ -1,3 +1,9 @@
+/**
+ * Інструмент: Claude Code
+ * Застосування: Тести вибору карток для банера нагадувань (FR-016, FR-018).
+ * Верифікація: Запуск vitest.
+ */
+
 import { describe, expect, it } from "vitest";
 import type { CardOut } from "../src/api/types";
 import { upcomingReminders } from "../src/components/reminders";

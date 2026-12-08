@@ -18,6 +18,10 @@ API проти PostgreSQL у Docker Compose.
 глобального набору стандартних етапів (FR-024).
 Верифікація: Вручну зберіг змінений набір у налаштуваннях і перевірив, що
 після реєстрації кандидата він з'явився на новій дошці.
+
+Використання ШІ: Claude Code — таблиця reminder_log і SqlReminderRepository
+для нагадувань про дедлайн (FR-016). Верифікація: tests/test_reminder_repository.py
+(SQLite в пам'яті), міграція 0006.
 """
 
 from __future__ import annotations
