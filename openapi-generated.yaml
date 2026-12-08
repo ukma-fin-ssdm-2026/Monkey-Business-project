@@ -3556,6 +3556,459 @@ paths:
                       documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /v1/support/tickets:
+    post:
+      tags:
+      - Support
+      summary: Надіслати звернення в підтримку
+      description: Кандидат або ментор створює звернення з темою й текстом (FR-025).
+        Звернення отримує статус «Відкрите», а текст стає першим повідомленням листування.
+        Порожні тема чи текст дають 422.
+      operationId: create_ticket
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupportTicketCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportTicketDetail'
+        '401':
+          description: Потрібна автентифікація
+          content:
+            application/json:
+              examples:
+                unauthorized:
+                  summary: Потрібен Bearer-токен
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Потрібен Bearer-токен
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Недостатньо прав
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  summary: Недостатньо прав для виконання цієї дії
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Недостатньо прав для виконання цієї дії
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Порожня тема або текст звернення
+          content:
+            application/json:
+              examples:
+                validation_error:
+                  summary: Запит містить невалідні поля
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Запит містить невалідні поля
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#validation
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags:
+      - Support
+      summary: Список звернень
+      description: Адміністратор бачить усі звернення, кандидат і ментор — лише власні
+        («Мої звернення»). Необов'язковий фільтр за статусом. Новіші звернення першими.
+        Сторінка адміністратора опитує цей ендпоінт, тож нове звернення з'являється
+        без перезавантаження (PERF-3).
+      operationId: list_tickets
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/TicketStatus'
+          - type: 'null'
+          description: Фільтр за статусом
+          title: Status
+        description: Фільтр за статусом
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SupportTicketOut'
+                title: Response List Tickets
+        '401':
+          description: Потрібна автентифікація
+          content:
+            application/json:
+              examples:
+                unauthorized:
+                  summary: Потрібен Bearer-токен
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Потрібен Bearer-токен
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Недостатньо прав
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  summary: Недостатньо прав для виконання цієї дії
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Недостатньо прав для виконання цієї дії
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Невідомий статус
+          content:
+            application/json:
+              examples:
+                validation_error:
+                  summary: Запит містить невалідні поля
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Запит містить невалідні поля
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#validation
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/support/tickets/{ticket_id}:
+    get:
+      tags:
+      - Support
+      summary: Звернення з листуванням
+      description: Повертає звернення, його статус і всі повідомлення. Доступно автору
+        звернення та адміністратору; для інших користувачів — 404.
+      operationId: get_ticket
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: ticket_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Ідентифікатор звернення
+          title: Ticket Id
+        description: Ідентифікатор звернення
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportTicketDetail'
+        '401':
+          description: Потрібна автентифікація
+          content:
+            application/json:
+              examples:
+                unauthorized:
+                  summary: Потрібен Bearer-токен
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Потрібен Bearer-токен
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Недостатньо прав
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  summary: Недостатньо прав для виконання цієї дії
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Недостатньо прав для виконання цієї дії
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Звернення не знайдено
+          content:
+            application/json:
+              examples:
+                not_found:
+                  summary: Звернення не знайдено
+                  value:
+                    error:
+                      code: NOT_FOUND
+                      message: Звернення не знайдено
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Невалідні параметри запиту
+          content:
+            application/json:
+              examples:
+                validation_error:
+                  summary: Запит містить невалідні поля
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Запит містить невалідні поля
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#validation
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    patch:
+      tags:
+      - Support
+      summary: Змінити статус звернення
+      description: 'Адміністратор змінює статус: «Відкрите», «В роботі» або «Закрите».
+        Закрите звернення зникає з фільтра «Відкрите».'
+      operationId: update_ticket_status
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: ticket_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Ідентифікатор звернення
+          title: Ticket Id
+        description: Ідентифікатор звернення
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupportTicketStatusUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportTicketDetail'
+        '401':
+          description: Потрібна автентифікація
+          content:
+            application/json:
+              examples:
+                unauthorized:
+                  summary: Потрібен Bearer-токен
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Потрібен Bearer-токен
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Недостатньо прав
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  summary: Недостатньо прав для виконання цієї дії
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Недостатньо прав для виконання цієї дії
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Звернення не знайдено
+          content:
+            application/json:
+              examples:
+                not_found:
+                  summary: Звернення не знайдено
+                  value:
+                    error:
+                      code: NOT_FOUND
+                      message: Звернення не знайдено
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Невідомий статус
+          content:
+            application/json:
+              examples:
+                validation_error:
+                  summary: Запит містить невалідні поля
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Запит містить невалідні поля
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#validation
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/support/tickets/{ticket_id}/messages:
+    post:
+      tags:
+      - Support
+      summary: Відповісти у зверненні
+      description: Додає повідомлення в листування. Відповідати можуть адміністратор
+        і автор звернення. Відповідь адміністратора на «Відкрите» звернення змінює
+        статус на «В роботі». У закрите звернення писати не можна (409).
+      operationId: add_message
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: ticket_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Ідентифікатор звернення
+          title: Ticket Id
+        description: Ідентифікатор звернення
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketMessageCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportTicketDetail'
+        '401':
+          description: Потрібна автентифікація
+          content:
+            application/json:
+              examples:
+                unauthorized:
+                  summary: Потрібен Bearer-токен
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Потрібен Bearer-токен
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Недостатньо прав
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  summary: Недостатньо прав для виконання цієї дії
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Недостатньо прав для виконання цієї дії
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Звернення не знайдено
+          content:
+            application/json:
+              examples:
+                not_found:
+                  summary: Звернення не знайдено
+                  value:
+                    error:
+                      code: NOT_FOUND
+                      message: Звернення не знайдено
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Порожній текст повідомлення
+          content:
+            application/json:
+              examples:
+                validation_error:
+                  summary: Запит містить невалідні поля
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Запит містить невалідні поля
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#validation
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Конфлікт із поточним станом ресурсу
+          content:
+            application/json:
+              examples:
+                conflict:
+                  summary: Звернення закрите, нові повідомлення не приймаються
+                  value:
+                    error:
+                      code: CONFLICT
+                      message: Звернення закрите, нові повідомлення не приймаються
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /health:
     get:
       tags:
@@ -4645,6 +5098,183 @@ components:
           - 2
       type: object
       title: StageUpdate
+    SupportTicketCreate:
+      properties:
+        subject:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Subject
+          description: Тема звернення (1–200 символів)
+          examples:
+          - Не приходить лист-запрошення ментору
+        message:
+          type: string
+          maxLength: 5000
+          minLength: 1
+          title: Message
+          description: Текст звернення (1–5000 символів)
+          examples:
+          - Запросив ментора 10 хвилин тому, лист так і не прийшов.
+      type: object
+      required:
+      - subject
+      - message
+      title: SupportTicketCreate
+    SupportTicketDetail:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Ідентифікатор звернення
+        author_id:
+          type: string
+          format: uuid
+          title: Author Id
+          description: Автор звернення
+        author_email:
+          type: string
+          title: Author Email
+          description: Email автора звернення
+        subject:
+          type: string
+          title: Subject
+          description: Тема звернення
+        status:
+          $ref: '#/components/schemas/TicketStatus'
+          description: Поточний статус звернення
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+          description: Дата і час створення
+        messages:
+          items:
+            $ref: '#/components/schemas/TicketMessageOut'
+          type: array
+          title: Messages
+          description: Листування в хронологічному порядку; перше — текст звернення
+      type: object
+      required:
+      - id
+      - author_id
+      - author_email
+      - subject
+      - status
+      - created_at
+      title: SupportTicketDetail
+    SupportTicketOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Ідентифікатор звернення
+        author_id:
+          type: string
+          format: uuid
+          title: Author Id
+          description: Автор звернення
+        author_email:
+          type: string
+          title: Author Email
+          description: Email автора звернення
+        subject:
+          type: string
+          title: Subject
+          description: Тема звернення
+        status:
+          $ref: '#/components/schemas/TicketStatus'
+          description: Поточний статус звернення
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+          description: Дата і час створення
+      type: object
+      required:
+      - id
+      - author_id
+      - author_email
+      - subject
+      - status
+      - created_at
+      title: SupportTicketOut
+    SupportTicketStatusUpdate:
+      properties:
+        status:
+          $ref: '#/components/schemas/TicketStatus'
+          description: Новий статус звернення
+      type: object
+      required:
+      - status
+      title: SupportTicketStatusUpdate
+    TicketMessageCreate:
+      properties:
+        content:
+          type: string
+          maxLength: 5000
+          minLength: 1
+          title: Content
+          description: Текст повідомлення (1–5000 символів)
+          examples:
+          - 'Перевірили: лист потрапив у спам, додайте адресу в контакти.'
+      type: object
+      required:
+      - content
+      title: TicketMessageCreate
+    TicketMessageOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+          description: Ідентифікатор повідомлення
+        ticket_id:
+          type: string
+          format: uuid
+          title: Ticket Id
+          description: Звернення, до якого належить повідомлення
+        sender_id:
+          type: string
+          format: uuid
+          title: Sender Id
+          description: Автор повідомлення
+        sender_email:
+          type: string
+          title: Sender Email
+          description: Email автора повідомлення
+        sender_role:
+          anyOf:
+          - $ref: '#/components/schemas/UserRole'
+          - type: 'null'
+          description: 'Роль автора: користувач або адміністратор'
+        content:
+          type: string
+          title: Content
+          description: Текст повідомлення
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+          description: Дата і час надсилання
+      type: object
+      required:
+      - id
+      - ticket_id
+      - sender_id
+      - sender_email
+      - content
+      - created_at
+      title: TicketMessageOut
+    TicketStatus:
+      type: string
+      enum:
+      - open
+      - in_progress
+      - closed
+      title: TicketStatus
     TokenResponse:
       properties:
         access_token:
