@@ -2135,6 +2135,110 @@ paths:
                       documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#validation
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /v1/boards/{board_id}/cards/{card_id}/ai-questions:
+    post:
+      tags:
+      - AI Assistant
+      summary: Згенерувати питання співбесіди (AI-асистент)
+      description: Надсилає компанію, посаду та вимоги вакансії картки до Gemini API,
+        отримує список імовірних питань співбесіди і зберігає його як нотатку картки
+        з джерелом `ai` (FR-022). Доступно кандидату-власнику та адміну. Якщо AI-асистент
+        не налаштований або недоступний — 503.
+      operationId: generate_ai_questions
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: board_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Ідентифікатор дошки
+          title: Board Id
+        description: Ідентифікатор дошки
+      - name: card_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Ідентифікатор картки
+          title: Card Id
+        description: Ідентифікатор картки
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardNoteOut'
+        '401':
+          description: Потрібна автентифікація
+          content:
+            application/json:
+              examples:
+                unauthorized:
+                  summary: Потрібен Bearer-токен
+                  value:
+                    error:
+                      code: UNAUTHORIZED
+                      message: Потрібен Bearer-токен
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Недостатньо прав
+          content:
+            application/json:
+              examples:
+                forbidden:
+                  summary: Недостатньо прав для виконання цієї дії
+                  value:
+                    error:
+                      code: FORBIDDEN
+                      message: Недостатньо прав для виконання цієї дії
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Картку або дошку не знайдено
+          content:
+            application/json:
+              examples:
+                not_found:
+                  summary: Картку або дошку не знайдено
+                  value:
+                    error:
+                      code: NOT_FOUND
+                      message: Картку або дошку не знайдено
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#error-handling
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Некоректний ідентифікатор
+          content:
+            application/json:
+              examples:
+                validation_error:
+                  summary: Запит містить невалідні поля
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Запит містить невалідні поля
+                      details: []
+                      request_id: req_example
+                      documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#validation
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: AI-асистент не налаштований або недоступний
   /v1/boards/{board_id}/cards/{card_id}/comments:
     get:
       tags:
