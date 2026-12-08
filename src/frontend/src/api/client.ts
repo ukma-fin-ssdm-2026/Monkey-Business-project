@@ -80,6 +80,14 @@ export class ApiError extends Error {
   }
 }
 
+/** Запит не дійшов до API або не дочекався відповіді; офлайн-черга (REL-2) повторює лише такі збої. */
+export class NetworkError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "NetworkError";
+  }
+}
+
 export function formatApiError(err: unknown, fallback: string): string {
   if (err instanceof ApiError) {
     if (err.details && err.details.length > 0) {
@@ -158,8 +166,8 @@ async function request<T>(
         signal: controller.signal,
       });
     } catch (err) {
-      if (isAbortError(err)) throw new Error(TIMEOUT_MESSAGE);
-      throw new Error(
+      if (isAbortError(err)) throw new NetworkError(TIMEOUT_MESSAGE);
+      throw new NetworkError(
         "Немає з'єднання з API. Перевірте, що бекенд запущено (docker compose up -d --build) і доступний.",
       );
     }
@@ -175,7 +183,7 @@ async function request<T>(
     try {
       text = await readBody(res, controller.signal);
     } catch (err) {
-      if (isAbortError(err)) throw new Error(TIMEOUT_MESSAGE);
+      if (isAbortError(err)) throw new NetworkError(TIMEOUT_MESSAGE);
       throw new Error(`Запит не вдався: HTTP ${res.status}`);
     }
   } finally {

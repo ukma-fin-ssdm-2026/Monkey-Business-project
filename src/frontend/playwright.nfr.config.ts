@@ -11,6 +11,8 @@ export default defineConfig({
   use: {
     baseURL: process.env.NFR_UI_URL ?? "http://127.0.0.1:4173",
     channel: process.env.NFR_BROWSER_CHANNEL || undefined,
+    // Для систем, де браузер стоїть поза стандартними шляхами (наприклад, NixOS).
+    launchOptions: process.env.NFR_BROWSER_PATH ? { executablePath: process.env.NFR_BROWSER_PATH } : undefined,
     viewport: { width: 1280, height: 900 },
     actionTimeout: 10_000,
     navigationTimeout: 15_000,

@@ -1065,6 +1065,15 @@ button.danger-text:hover {
   font-size: 14px;
 }
 
+.banner-offline {
+  margin: 0 24px 12px;
+  padding: 10px 14px;
+  border: 1px solid #9db7e0;
+  background: #eaf2ff;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
 .banner-reminder ul {
   margin: 6px 0 0;
   padding-left: 18px;

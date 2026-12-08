@@ -1,0 +1,14 @@
+{
+  "name": "Tech Interview Board",
+  "short_name": "Interview Board",
+  "description": "Канбан-дошка кандидата для відстеження вакансій і співбесід",
+  "lang": "uk",
+  "start_url": "/board",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f5f7",
+  "theme_color": "#0052cc",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

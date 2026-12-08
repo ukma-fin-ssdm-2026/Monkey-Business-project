@@ -32,6 +32,11 @@
   7 днів; перевірка запитів — `monitoring/prometheus/tests/`. Скрипт
   `scripts/measure_uptime.py` опитує `/health` ззовні для разової перевірки;
   тести — `tests/test_measure_uptime.py`. Методика — `docs/validation/uptime.md`.
+- Робота без мережі (REL-2): переміщення картки, що не дійшло до API,
+  лишається на дошці, зберігається в IndexedDB і надсилається після
+  відновлення зв'язку в порядку виконання; Service Worker кешує оболонку
+  застосунку, додано маніфест PWA. Обмеження й перевірка —
+  `docs/validation/offline.md`.
 
 ### Changed:
 
