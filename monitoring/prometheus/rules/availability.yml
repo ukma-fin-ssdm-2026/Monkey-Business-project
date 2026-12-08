@@ -1,0 +1,12 @@
+# Інструмент: Claude Code
+# Застосування: ряд interview_board:probe_ok для REL-1 — 1, якщо опитування /metrics
+# повернуло 200 не довше ніж за 2 с, інакше 0 (docs/validation/uptime.md).
+# Верифікація: promtool test rules monitoring/prometheus/tests/availability.test.yml.
+
+groups:
+  - name: availability
+    interval: 1m
+    rules:
+      - record: interview_board:probe_ok
+        expr: >-
+          (up{job="interview-board"} == bool 1) * (scrape_duration_seconds{job="interview-board"} <= bool 2)

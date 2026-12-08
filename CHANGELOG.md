@@ -26,6 +26,12 @@
   скрипт відновлення й локальна перевірка `deploy/backup/test-roundtrip.sh`.
   Workflow `deploy-azure.yml` публікує образ і оновлює завдання Container
   Apps `mb-backup`. Створення завдання — `docs/deployment.md`.
+- Вимірювання доступності для REL-1: правило Prometheus
+  `interview_board:probe_ok` (опитування `/metrics` повернуло 200 за 2 с) і
+  дашборд Grafana «Доступність API» з доступністю, простоєм і покриттям за
+  7 днів; перевірка запитів — `monitoring/prometheus/tests/`. Скрипт
+  `scripts/measure_uptime.py` опитує `/health` ззовні для разової перевірки;
+  тести — `tests/test_measure_uptime.py`. Методика — `docs/validation/uptime.md`.
 
 ### Changed:
 

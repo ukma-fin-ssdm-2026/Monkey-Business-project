@@ -185,7 +185,7 @@ docker compose exec db psql -U interview_board -d interview_board \
 | COMP-1 `Frontend App` (React, PWA) | Реалізовано: React + TypeScript, клієнт для API, Канбан-дошка з drag-and-drop, ролі |
 | COMP-2 `Backend API` (FastAPI) | Реалізовано: автентифікація, зміна пароля, картки, посилання, етапи, нотатки, менторські запрошення та коментарі; блокування входу має обмеження з розділу 3.5 |
 | COMP-3 `Database` (PostgreSQL) | Реалізовано: схема з 11 таблиць, 7 міграцій Alembic, контейнер у Docker Compose; таблиць `support_tickets` і `ticket_messages` з моделі даних ще немає |
-| COMP-4 `Моніторинг та Аналітика` (Prometheus + Grafana) | Реалізовано `GET /health`, метрики HTTP та [дашборд FR-026](../../src/api/README.md#статистика-використання-fr-026) для Docker Compose і в Azure, де Prometheus і Grafana працюють у репліці `mb-api` ([deployment.md](../deployment.md#статистика-використання-fr-026)); `postgres_exporter` не розгорнуто. |
+| COMP-4 `Моніторинг та Аналітика` (Prometheus + Grafana) | Реалізовано `GET /health`, метрики HTTP та [дашборд FR-026](../../src/api/README.md#статистика-використання-fr-026) для Docker Compose і в Azure, де Prometheus і Grafana працюють у репліці `mb-api` ([deployment.md](../deployment.md#статистика-використання-fr-026)); `postgres_exporter` не розгорнуто. Доступність для REL-1 рахує правило Prometheus і дашборд Grafana «Доступність API» — [uptime.md](../validation/uptime.md) |
 | COMP-5 `Зовнішні сервіси` (LLM API, email) | Частково реалізовано: запрошення через Mailtrap sandbox; LLM API не інтегровано |
 
 ---
