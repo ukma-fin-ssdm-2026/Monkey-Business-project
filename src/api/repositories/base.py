@@ -16,6 +16,7 @@
 його підключення до набору репозиторіїв для FR-024.
 Claude Code — протокол ReminderRepository для нагадувань (FR-016);
 верифікація: tests/test_reminder_repository.py.
+Claude Code — протокол CardMoveRepository для історії переміщень (US-006).
 Використання ШІ: Copilot — додано протокол пагінованого списку користувачів
 для FR-023.
 Верифікація: У Swagger UI перевірив, що список повертається сторінками в
@@ -34,6 +35,7 @@ from ..domain import (
     BoardMentor,
     Card,
     CardLink,
+    CardMoveRecord,
     CardNote,
     Comment,
     DefaultStage,
@@ -130,6 +132,12 @@ class CommentRepository(Repository[Comment], Protocol):
     def list_for_card(self, card_id: UUID) -> list[Comment]: ...
 
 
+class CardMoveRepository(Protocol):
+    def add(self, entry: CardMoveRecord) -> CardMoveRecord: ...
+
+    def list_for_board(self, board_id: UUID) -> list[CardMoveRecord]: ...
+
+
 class ReminderRepository(Protocol):
     def list_due(self, now: datetime, window: timedelta) -> list[DueReminder]: ...
 
@@ -152,3 +160,4 @@ class Repositories:
     comments: Optional[CommentRepository] = None
     default_stages: Optional[DefaultStageRepository] = None
     reminders: Optional[ReminderRepository] = None
+    card_moves: Optional[CardMoveRepository] = None
