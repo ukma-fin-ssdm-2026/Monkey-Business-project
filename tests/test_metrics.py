@@ -15,7 +15,7 @@ from sqlalchemy.pool import StaticPool
 
 from src.api import db
 from src.api.main import app
-from src.api.repositories.sql import Base
+from src.api.repositories.sql import Base, DefaultStageRow
 
 SCRAPE_TOKEN = "local-metrics-test-token"  # pragma: allowlist secret
 SCRAPE_HEADERS = {"Authorization": f"Bearer {SCRAPE_TOKEN}"}
@@ -27,6 +27,12 @@ def client(monkeypatch):
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
     Base.metadata.create_all(engine)
+    with sessionmaker(engine)() as seed:
+        seed.add_all([
+            DefaultStageRow(id=uuid4(), name=name, order_index=index)
+            for index, name in enumerate(["Відгук", "Скринінг", "Технічне інтерв'ю", "Офер"])
+        ])
+        seed.commit()
     factory = sessionmaker(engine)
     monkeypatch.setattr(db, "_session_factory", lambda: factory)
     monkeypatch.setenv("METRICS_SCRAPE_TOKEN", SCRAPE_TOKEN)

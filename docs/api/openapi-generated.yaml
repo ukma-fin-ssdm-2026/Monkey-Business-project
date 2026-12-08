@@ -3007,6 +3007,58 @@ paths:
                       documentation: https://github.com/ukma-fin-ssdm-2026/Monkey-Business-project/blob/main/docs/api/api-design.md#validation
       security:
       - HTTPBearer: []
+  /v1/admin/default-stages:
+    get:
+      tags:
+      - Admin
+      summary: List Default Stages
+      operationId: list_default_stages
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/DefaultStageOut'
+                type: array
+                title: Response List Default Stages
+      security:
+      - HTTPBearer: []
+    put:
+      tags:
+      - Admin
+      summary: Replace Default Stages
+      operationId: replace_default_stages
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/DefaultStageReplace'
+              - items:
+                  $ref: '#/components/schemas/DefaultStageInput'
+                type: array
+              title: Payload
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/DefaultStageOut'
+                type: array
+                title: Response Replace Default Stages
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
   /health:
     get:
       tags:
@@ -3675,6 +3727,51 @@ components:
       - content
       - created_at
       title: CommentOut
+    DefaultStageInput:
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Name
+        order_index:
+          type: integer
+          minimum: 0.0
+          title: Order Index
+      type: object
+      required:
+      - name
+      - order_index
+      title: DefaultStageInput
+    DefaultStageOut:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        order_index:
+          type: integer
+          title: Order Index
+      type: object
+      required:
+      - id
+      - name
+      - order_index
+      title: DefaultStageOut
+    DefaultStageReplace:
+      properties:
+        stages:
+          items:
+            $ref: '#/components/schemas/DefaultStageInput'
+          type: array
+          title: Stages
+      type: object
+      required:
+      - stages
+      title: DefaultStageReplace
     ErrorBody:
       properties:
         code:
@@ -3740,6 +3837,15 @@ components:
       - error
       title: ErrorResponse
       description: Єдиний каркас помилки для всіх кінцевих точок API.
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
     InviteMentorRequest:
       properties:
         email:
@@ -3974,6 +4080,32 @@ components:
       - mentor
       - admin
       title: UserRole
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
   securitySchemes:
     HTTPBearer:
       type: http

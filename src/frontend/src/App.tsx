@@ -1,8 +1,13 @@
 /**
  * Інструмент: Claude
  * Застосування: Маршрутизація фронтенду (react-router-dom) — публічні
- * /login, /register, /invitations/:token та захищені /board, /board/setup.
- * Верифікація: Перевірено типи й білд.
+ * /login, /register, /invitations/:token; /board для кандидатів/менторів і
+ * /admin/default-stages лише для адміністраторів.
+ * Використання ШІ: GitHub Copilot — адмін після входу спрямовується до
+ * налаштувань етапів.
+ * Верифікація: Увійшов як адмін і перевірив перенаправлення до налаштувань;
+ * змінив, додав, видалив і переставив етапи, зберіг їх, зареєстрував
+ * кандидата й перевірив набір на його новій дошці.
  */
 
 import { Navigate, Route, Routes } from "react-router-dom";
@@ -13,6 +18,7 @@ import { RegisterPage } from "./pages/RegisterPage";
 import { BoardSetupPage } from "./pages/BoardSetupPage";
 import { BoardPage } from "./pages/BoardPage";
 import { InvitationPage } from "./pages/InvitationPage";
+import { AdminStagesPage } from "./pages/AdminStagesPage";
 
 export default function App() {
   return (
@@ -21,9 +27,26 @@ export default function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/invitations/:token" element={<InvitationPage />} />
-        <Route element={<ProtectedRoute />}>
+        <Route
+          element={
+            <ProtectedRoute
+              allowedRoles={["candidate", "mentor"]}
+              redirectTo="/admin/default-stages"
+            />
+          }
+        >
           <Route path="/board/setup" element={<BoardSetupPage />} />
           <Route path="/board" element={<BoardPage />} />
+        </Route>
+        <Route
+          element={
+            <ProtectedRoute
+              allowedRoles={["admin"]}
+              redirectTo="/board"
+            />
+          }
+        >
+          <Route path="/admin/default-stages" element={<AdminStagesPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/board" replace />} />
       </Routes>

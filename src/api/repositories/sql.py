@@ -13,6 +13,11 @@ API проти PostgreSQL у Docker Compose.
 параметризовані (ризик R3 у threat-model.md).
 
 Доповнення Лаб06: Codex — регресійні тести та виправлення виявленого дефекту.
+
+Використання ШІ: GitHub Copilot — додано SQL-модель і транзакційну заміну
+глобального набору стандартних етапів (FR-024).
+Верифікація: Вручну зберіг змінений набір у налаштуваннях і перевірив, що
+після реєстрації кандидата він з'явився на новій дошці.
 """
 
 from __future__ import annotations
@@ -31,6 +36,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    CheckConstraint,
     case,
     delete,
     exists,
@@ -47,7 +53,17 @@ from sqlalchemy.orm import (
     sessionmaker,
 )
 
-from ..domain import Board, BoardMentor, Card, CardLink, CardNote, Comment, Stage, User
+from ..domain import (
+    Board,
+    BoardMentor,
+    Card,
+    CardLink,
+    CardNote,
+    Comment,
+    DefaultStage,
+    Stage,
+    User,
+)
 from .base import Repositories
 
 
@@ -107,6 +123,19 @@ class StageRow(Base):
     name: Mapped[str] = mapped_column(String(100))
     order_index: Mapped[int]
     created_at: Mapped[datetime]
+
+
+class DefaultStageRow(Base):
+    __tablename__ = "default_stages"
+    __table_args__ = (
+        Index("ix_default_stages_order_index", "order_index"),
+        UniqueConstraint("name", name="uq_default_stages_name"),
+        CheckConstraint("trim(name) <> ''", name="ck_default_stages_name"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    order_index: Mapped[int]
 
 
 class CardRow(Base):
@@ -341,6 +370,48 @@ class SqlStageRepository(_SqlRepository[Stage]):
         )
 
 
+class SqlDefaultStageRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def list(self) -> list[DefaultStage]:
+        rows = self._session.scalars(
+            select(DefaultStageRow).order_by(
+                DefaultStageRow.order_index, DefaultStageRow.id
+            )
+        )
+        return [
+            DefaultStage(id=row.id, name=row.name, order_index=row.order_index)
+            for row in rows
+        ]
+
+    def replace(self, stages: list[DefaultStage]) -> list[DefaultStage]:
+        names = [stage.name.strip() for stage in stages]
+        if any(not name or len(name) > 100 for name in names):
+            raise ValueError("Некоректна назва стандартного етапу")
+        if len(set(names)) != len(names):
+            raise ValueError("Назви стандартних етапів не можуть повторюватись")
+
+        self._session.execute(delete(DefaultStageRow))
+        result: list[DefaultStage] = []
+        for stage in sorted(stages, key=lambda item: item.order_index):
+            saved = DefaultStage(
+                id=stage.id,
+                name=stage.name.strip(),
+                order_index=stage.order_index,
+            )
+            self._session.add(
+                DefaultStageRow(
+                    id=saved.id,
+                    name=saved.name,
+                    order_index=saved.order_index,
+                )
+            )
+            result.append(saved)
+        self._session.flush()
+        return sorted(result, key=lambda item: item.order_index)
+
+
 class SqlCardRepository(_SqlRepository[Card]):
     row_type = CardRow
     entity_type = Card
@@ -452,6 +523,7 @@ def build_repositories(session: Session) -> Repositories:
         users=SqlUserRepository(session),
         boards=SqlBoardRepository(session),
         stages=SqlStageRepository(session),
+        default_stages=SqlDefaultStageRepository(session),
         cards=SqlCardRepository(session),
         links=SqlCardLinkRepository(session),
         notes=SqlCardNoteRepository(session),

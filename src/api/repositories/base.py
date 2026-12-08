@@ -11,6 +11,9 @@
 сутностей (domain.py). Реалізація для PostgreSQL — repositories/sql.py;
 щоб перейти на іншу СУБД, достатньо нової реалізації та зміни однієї
 функції в db.py.
+
+Використання ШІ: GitHub Copilot — додано протокол DefaultStageRepository та
+його підключення до набору репозиторіїв для FR-024.
 """
 
 from __future__ import annotations
@@ -20,7 +23,17 @@ from datetime import datetime
 from typing import Optional, Protocol, TypeVar
 from uuid import UUID
 
-from ..domain import Board, BoardMentor, Card, CardLink, CardNote, Comment, Stage, User
+from ..domain import (
+    Board,
+    BoardMentor,
+    Card,
+    CardLink,
+    CardNote,
+    Comment,
+    DefaultStage,
+    Stage,
+    User,
+)
 
 E = TypeVar("E")
 
@@ -65,6 +78,12 @@ class StageRepository(Repository[Stage], Protocol):
     def list_for_board(self, board_id: UUID) -> list[Stage]: ...
 
     def has_cards(self, stage_id: UUID) -> bool: ...
+
+
+class DefaultStageRepository(Protocol):
+    def list(self) -> list[DefaultStage]: ...
+
+    def replace(self, stages: list[DefaultStage]) -> list[DefaultStage]: ...
 
 
 class CardRepository(Repository[Card], Protocol):
@@ -113,3 +132,4 @@ class Repositories:
     notes: CardNoteRepository
     mentors: Optional[BoardMentorRepository] = None
     comments: Optional[CommentRepository] = None
+    default_stages: Optional[DefaultStageRepository] = None

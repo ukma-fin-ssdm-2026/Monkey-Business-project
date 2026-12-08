@@ -18,7 +18,16 @@ from pathlib import Path
 
 from .errors import register_error_handlers
 from . import auth, db, metrics
-from .routers import boards, card_links, card_notes, cards, comments, mentors, stages
+from .routers import (
+    boards,
+    card_links,
+    card_notes,
+    cards,
+    comments,
+    default_stages,
+    mentors,
+    stages,
+)
 
 SPEC_PATH = (
     Path(__file__).resolve().parents[2] / "docs" / "api" / "openapi-generated.yaml"
@@ -86,6 +95,7 @@ app.include_router(comments.router, prefix=API_PREFIX)
 app.include_router(mentors.mentors_router, prefix=API_PREFIX)
 app.include_router(mentors.invitations_router, prefix=API_PREFIX)
 app.include_router(auth.router, prefix=API_PREFIX)
+app.include_router(default_stages.router, prefix=API_PREFIX)
 
 
 @app.get(
