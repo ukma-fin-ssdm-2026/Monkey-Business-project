@@ -17,20 +17,25 @@
  * зі сторінки дошки (US-006).
  * Верифікація: Увійшов кандидатом, відкрив дошку й перейшов кнопкою
  * «Аналітика» до дашборда.
+ * Використання ШІ: Claude Code — офлайн-черга переміщень (REL-2): при збої
+ * мережі переміщення лишається на дошці, зберігається локально й надсилається
+ * після відновлення зв'язку; верифікація: tests/offline-queue.test.tsx.
  */
 
 import { DragDropContext, type DropResult } from "@hello-pangea/dnd";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, ApiError } from "../api/client";
+import { api, ApiError, NetworkError } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import type { CardCreate, CardOut, StageOut } from "../api/types";
 import { StageColumn } from "../components/StageColumn";
 import { CardModal } from "../components/CardModal";
 import { MentorsPanel } from "../components/MentorsPanel";
 import { upcomingReminders } from "../components/reminders";
+import { applyMoveLocally, enqueueMove, flushQueue, pendingCount } from "../offline/queue";
 
 const MAX_CARD_PAGES = 1000;
+const SYNC_RETRY_MS = 15_000;
 
 export function getMovePosition(
   cards: CardOut[], card: CardOut, stageId: string, visibleIndex: number,
@@ -80,6 +85,7 @@ export function BoardPage() {
   const [error, setError] = useState<string | null>(null);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [showMentors, setShowMentors] = useState(false);
+  const [pendingMoves, setPendingMoves] = useState(0);
 
   const canWrite = user?.role === "candidate" || user?.role === "admin";
 
@@ -114,6 +120,37 @@ export function BoardPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const userId = user?.id;
+  const syncQueue = useCallback(async () => {
+    if (!boardId || !userId) return;
+    if ((await pendingCount(userId, boardId)) === 0) {
+      setPendingMoves(0);
+      return;
+    }
+    const result = await flushQueue(userId, boardId);
+    setPendingMoves(result.remaining);
+    if (result.dropped > 0) {
+      setError(`Сервер відхилив відкладені переміщення (${result.dropped}): картку або етап змінено чи видалено.`);
+    }
+    // Reload only once the queue is empty: an earlier reload would replace
+    // the moves still shown locally with the server's older state.
+    if (result.remaining === 0 && result.sent + result.dropped > 0) await load();
+  }, [boardId, userId, load]);
+
+  useEffect(() => {
+    syncQueue();
+    window.addEventListener("online", syncQueue);
+    return () => window.removeEventListener("online", syncQueue);
+  }, [syncQueue]);
+
+  // The "online" event is not reliable (captive portals, API down while the
+  // network is up), so pending moves are also retried on a timer.
+  useEffect(() => {
+    if (pendingMoves === 0) return;
+    const timer = window.setInterval(syncQueue, SYNC_RETRY_MS);
+    return () => window.clearInterval(timer);
+  }, [pendingMoves, syncQueue]);
 
   useEffect(() => {
     if (user?.role !== "mentor") return;
@@ -162,6 +199,22 @@ export function BoardPage() {
     const card = cards.find((c) => c.id === draggableId);
     if (!card) return;
     const positionIndex = getMovePosition(cards, card, destination.droppableId, destination.index);
+    const move = { stage_id: destination.droppableId, position_index: positionIndex };
+
+    async function keepLocally() {
+      if (!boardId || !userId) return;
+      await enqueueMove(userId, boardId, draggableId, move);
+      setCards(applyMoveLocally(cards, draggableId, move));
+      setPendingMoves((count) => count + 1);
+    }
+
+    // Earlier moves are still waiting: sending this one first would apply
+    // them on the server in the wrong order.
+    if (pendingMoves > 0) {
+      await keepLocally();
+      syncQueue();
+      return;
+    }
 
     // Оптимістичне оновлення: переносимо картку локально одразу.
     const previousCards = cards;
@@ -178,12 +231,13 @@ export function BoardPage() {
     setCards([...rest, ...destCards]);
 
     try {
-      await api.moveCard(boardId, draggableId, {
-        stage_id: destination.droppableId,
-        position_index: positionIndex,
-      });
+      await api.moveCard(boardId, draggableId, move);
       await load();
     } catch (err) {
+      if (err instanceof NetworkError && userId) {
+        await keepLocally();
+        return;
+      }
       setCards(previousCards);
       setError(err instanceof ApiError ? err.message : "Не вдалося перемістити картку");
     }
@@ -292,6 +346,12 @@ export function BoardPage() {
           <button className="icon-button" onClick={() => setError(null)}>
             ✕
           </button>
+        </div>
+      )}
+
+      {pendingMoves > 0 && (
+        <div className="banner-offline" role="status">
+          Офлайн-режим. Зміни збережено локально ({pendingMoves}) — вони надішлються після відновлення зв'язку.
         </div>
       )}
 
