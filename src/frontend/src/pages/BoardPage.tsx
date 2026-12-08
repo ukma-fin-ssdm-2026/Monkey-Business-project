@@ -7,6 +7,8 @@
  * обмежують його на бекенді (auth.py).
  * Використання ШІ: GitHub Copilot — адмінська навігація до стандартних етапів;
  * кнопки дошки й менторів для адміна приховано.
+ * Використання ШІ: Claude Code — банер «Дедлайн менш ніж за 24 години»
+ * (FR-016); верифікація: tests/reminders.test.tsx, перевірка типів.
  * Верифікація: Вручну увійшов як адмін, перевірив відкриття налаштувань і
  * недоступність дошки та менторів; змінив, додав, видалив і переставив етапи,
  * зберіг набір, зареєстрував кандидата й перевірив етапи на новій дошці.
@@ -21,6 +23,7 @@ import type { CardCreate, CardOut, StageOut } from "../api/types";
 import { StageColumn } from "../components/StageColumn";
 import { CardModal } from "../components/CardModal";
 import { MentorsPanel } from "../components/MentorsPanel";
+import { upcomingReminders } from "../components/reminders";
 
 const MAX_CARD_PAGES = 1000;
 
@@ -221,6 +224,7 @@ export function BoardPage() {
   }
 
   const selectedCard = cards.find((c) => c.id === selectedCardId) ?? null;
+  const reminders = canWrite ? upcomingReminders(cards) : [];
 
   return (
     <div className="board-page">
@@ -270,6 +274,22 @@ export function BoardPage() {
           <button className="icon-button" onClick={() => setError(null)}>
             ✕
           </button>
+        </div>
+      )}
+
+      {reminders.length > 0 && (
+        <div className="banner-reminder" role="status">
+          <strong>Дедлайн менш ніж за 24 години:</strong>
+          <ul>
+            {reminders.map((card) => (
+              <li key={card.id}>
+                <button className="link-button" onClick={() => setSelectedCardId(card.id)}>
+                  {card.company} — {card.position}
+                </button>{" "}
+                ({new Date(card.deadline!).toLocaleString("uk-UA", { dateStyle: "short", timeStyle: "short" })})
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

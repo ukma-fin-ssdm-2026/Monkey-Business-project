@@ -4,6 +4,9 @@
 репозиторіїв, замість словників in-memory сховища.
 Верифікація: Поля звірено з data-model.md та Pydantic-схемами в schemas.py.
 
+Використання ШІ: Claude Code — додано ReminderLog і DueReminder для нагадувань
+про дедлайн (FR-016). Верифікація: тести tests/test_reminder_repository.py.
+
 Доменні сутності — прості dataclass без залежності від бази даних чи ORM.
 Роутери та автентифікація працюють лише з ними, тому заміна сховища не
 змінює код API.
@@ -117,3 +120,28 @@ class Comment:
     content: str
     id: UUID = field(default_factory=uuid4)
     created_at: datetime = field(default_factory=utcnow)
+
+
+@dataclass(kw_only=True)
+class ReminderLog:
+    """Спроба надіслати нагадування і її статус sent/failed (FR-016, REL-3).
+
+    `deadline` — значення дедлайну, на яке надіслано нагадування: після зміни
+    дедлайну картка отримає нове нагадування, а повторний запуск планувальника
+    для того самого дедлайну листа не дублює.
+    """
+
+    card_id: UUID
+    deadline: datetime
+    channel: str = "email"
+    status: str = "sent"
+    id: UUID = field(default_factory=uuid4)
+    sent_at: datetime = field(default_factory=utcnow)
+
+
+@dataclass(frozen=True)
+class DueReminder:
+    """Картка, для якої настав час нагадування, і адреса власника дошки."""
+
+    card: Card
+    recipient_email: str

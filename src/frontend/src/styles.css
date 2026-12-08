@@ -2,6 +2,7 @@
  * Інструмент: Claude
  * Застосування: Створення стилів для фронтенду
  * Верифікація: Перевірено вручну відображення всіх стилів
+ * Використання ШІ: Claude Code — стилі банера нагадувань (.banner-reminder).
  */
 
 
@@ -868,4 +869,28 @@ button.danger-text:hover {
   select {
     font-size: 16px;
   }
+}
+
+.banner-reminder {
+  margin: 0 24px 12px;
+  padding: 10px 14px;
+  border: 1px solid #f0c36d;
+  background: #fff8e6;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.banner-reminder ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.banner-reminder .link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
 }

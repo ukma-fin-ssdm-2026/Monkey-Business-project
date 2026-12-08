@@ -5,6 +5,9 @@
 Верифікація: Перевірено вручну локальним запуском сервера,
 підключення роутерів узгоджено командою.
 
+Використання ШІ: Claude Code — запуск і зупинка планувальника нагадувань
+у lifespan (FR-016, REL-3). Верифікація: tests/test_reminders.py.
+
 Використання ШІ (Лаб09): Codex — обробка файлової помилки експорту
 OpenAPI під час запуску (R10); перевірка ін'єкцією збою в reliability-тестах.
 """
@@ -17,7 +20,7 @@ import yaml
 from pathlib import Path
 
 from .errors import register_error_handlers
-from . import auth, db, metrics
+from . import auth, db, metrics, reminders
 from .routers import (
     boards,
     card_links,
@@ -61,7 +64,12 @@ async def lifespan(app: FastAPI):
             "OpenAPI YAML export failed; API startup continues with in-memory schema",
             exc_info=True,
         )
-    yield
+    scheduler = reminders.start_scheduler() if reminders.reminders_enabled() else None
+    try:
+        yield
+    finally:
+        if scheduler is not None:
+            scheduler.shutdown(wait=False)
 
 
 app = FastAPI(
